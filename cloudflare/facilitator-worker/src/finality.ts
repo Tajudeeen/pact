@@ -68,7 +68,7 @@ export function readFinalizedCcdTransfer(
 
   try {
     const amount = toMicroCcd(transfer.amount);
-    if (!/^\\d+$/.test(amount) || !sender) {
+    if (!/^\d+$/.test(amount) || !sender) {
       return { txHash, status: "failed", sender, asset: "CCD" };
     }
 
