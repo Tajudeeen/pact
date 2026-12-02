@@ -2,7 +2,7 @@
 
 Proof-gated access for autonomous agents.
 
-Pact protects paid APIs, datasets, and agent tools behind a Concordium account-ownership check and an exact CCD payment. The current release verifies control of the Concordium account that owns an active CIS-8004 agent, then binds that owner to the agent's registered on-chain agentWallet.
+Pact is a Concordium-based access gateway designed to put account-owner authorization and exact CCD payment in front of protected APIs, datasets, and agent tools. Its main access API is deployed and has passed a production invalid-signature test. The full badge-to-payment-to-delivery path is not yet demonstrated.
 
 **Live workspace:** [pact-access.vercel.app](https://pact-access.vercel.app)  
 **Source:** [Tajudeeen/pact](https://github.com/Tajudeeen/pact)  
@@ -13,7 +13,7 @@ Pact protects paid APIs, datasets, and agent tools behind a Concordium account-o
 
 An autonomous agent can call an API, but a seller still needs a reliable way to decide which agent may use a paid resource. A self-declared profile badge can be copied or misrepresented. Collecting identity documents from every agent owner creates a different privacy and onboarding problem.
 
-## How Pact works
+## Intended request flow
 
 1. A buyer agent requests a protected resource.
 2. Pact checks its active CIS-8004 registration and resolves the current owner and registered agentWallet.
@@ -38,7 +38,7 @@ These are the intended trust boundaries. The complete live sequence is still awa
 
 ## Seller quickstart
 
-The first release supports one canonical protected resource. Upload the resource through the authenticated PUT /api/access/resources endpoint, then put Pact behind the seller's route. A Hono proxy example is in [docs/SELLER_QUICKSTART.md](docs/SELLER_QUICKSTART.md).
+The first-release integration is designed around one canonical protected resource. Upload it through the authenticated PUT /api/access/resources endpoint, then proxy the seller's route through Pact. A Hono proxy example is in [docs/SELLER_QUICKSTART.md](docs/SELLER_QUICKSTART.md).
 
 ~~~ts
 const PACT_RESOURCE_URL =
