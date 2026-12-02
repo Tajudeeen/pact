@@ -38,7 +38,7 @@ These are the intended trust boundaries. The complete live sequence is still awa
 
 ## Seller quickstart
 
-The first-release integration is designed around one canonical protected resource. Upload it through the authenticated PUT /api/access/resources endpoint, then proxy the seller's route through Pact. A Hono proxy example is in [docs/SELLER_QUICKSTART.md](docs/SELLER_QUICKSTART.md).
+The first-release integration is designed around one canonical protected resource. Once the facilitator is deployed and configured, upload it through the authenticated PUT /api/access/resources endpoint, then proxy the seller's route through Pact. A Hono proxy example is in [docs/SELLER_QUICKSTART.md](docs/SELLER_QUICKSTART.md).
 
 ~~~ts
 const PACT_RESOURCE_URL =
