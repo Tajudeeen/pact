@@ -1,6 +1,6 @@
 # Seller quickstart
 
-Pact Access currently protects one canonical resource on Concordium testnet. In this release, Pact is the resource origin and payment gateway. A seller uploads the bytes once, then proxies its public route to Pact so that the x402 challenge, payment response, and protected response all pass through the same gate.
+Pact Access's first-release design protects one canonical resource on Concordium testnet. Pact is intended to be the resource origin and payment gateway. The facilitator is not yet deployed, and the complete payment-to-delivery path has not been demonstrated. The Hono code below is a reference integration pattern, not a verified live seller installation.
 
 ## 1. Configure the protected resource
 
