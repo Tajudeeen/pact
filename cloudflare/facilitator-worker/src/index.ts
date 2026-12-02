@@ -441,7 +441,7 @@ async function claimDelivery(
 }
 
 async function verifyPaymentMatchesRequest(
-  info: FinalizedInfo,
+  info: FinalizedCcdTransfer,
   record: any,
   config: PaymentConfig,
 ): Promise<boolean> {
