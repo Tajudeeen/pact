@@ -17,33 +17,16 @@ type Interpretation = {
 };
 type Interpret = (result: Record<string, unknown>) => Interpretation;
 
-const text = (value: unknown, fallback: string) =>
-  typeof value === "string" && value.length > 0 ? value : fallback;
-const yes = (value: unknown) => value === true || value === "ready" || value === "configured";
-
-// Module-level interpreters stay referentially stable in effects.
-// Endpoint availability and capability readiness are different facts: a Worker
-// can answer 200 while a capability it reports is still disabled/undeployed.
 const interpretHealth: Interpret = (result) => {
-  const storageReady = result.storage === "ready";
-  const challenge = yes(result.challengeIssuance);
-  const ownerSignature = yes(result.ownerSignatureVerification);
-  const rpc = text(result.accountInfoRpc, "unconfigured");
-  const payments = text(result.payments, "unknown");
-  const delivery = text(result.resourceDelivery, "unknown");
-  const enabled = challenge && ownerSignature && rpc !== "unconfigured";
+  const healthy = result.status === "ok" && result.storage === "ready";
   return {
-    state: enabled ? "ready" : "limited",
-    detail: enabled
-      ? "Challenge, owner signature and account RPC configured"
-      : "Identity service responded but a proof dependency is unconfigured",
+    state: healthy ? "ready" : "limited",
+    detail: healthy
+      ? "Pact API is responding and its configured storage is available"
+      : "Pact API responded, but its health payload reports a dependency issue",
     evidence: [
-      `storage: ${storageReady ? "ready" : text(String(result.storage), "unknown")}`,
-      `challengeIssuance: ${challenge ? "configured" : "not configured"}`,
-      `ownerSignatureVerification: ${ownerSignature ? "configured" : "not configured"}`,
-      `accountInfoRpc: ${rpc}`,
-      `payments: ${payments}`,
-      `resourceDelivery: ${delivery}`,
+      `status: ${typeof result.status === "string" ? result.status : "unknown"}`,
+      `storage: ${typeof result.storage === "string" ? result.storage : "unknown"}`,
     ],
   };
 };
