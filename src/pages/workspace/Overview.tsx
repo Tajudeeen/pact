@@ -36,7 +36,7 @@ const interpretHealth: Interpret = (result) => {
     state: enabled ? "ready" : "limited",
     detail: enabled
       ? "Challenge, owner signature and account RPC configured"
-      : "Access Worker responded but a proof dependency is unconfigured",
+      : "Identity service responded but a proof dependency is unconfigured",
     evidence: [
       `storage: ${storageReady ? "ready" : text(String(result.storage), "unknown")}`,
       `challengeIssuance: ${challenge ? "configured" : "not configured"}`,
@@ -174,7 +174,7 @@ export function Overview() {
           </div>
         </div>
         <div className="workspace-status-grid">
-          <StatusCard title="Access API · Worker + D1" probe={access} />
+          <StatusCard title="Identity API · Worker + D1" probe={access} />
           <StatusCard title="x402 facilitator" probe={payments} />
         </div>
       </section>
