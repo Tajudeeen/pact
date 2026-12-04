@@ -610,9 +610,9 @@ export function ActivityPage() {
               )}
               {job.status === "DELIVERED" && job.acceptanceDeadline && session.account && (
                 <div className="workspace-job-actions">
-                  {job.settlementSubmission
+                  {job.settlementSubmission && (job.settlementSubmission.mode === "auto_release" || session.account === job.agreement.buyerAccount)
                     ? <button className="workspace-primary-button" type="button" disabled={working} onClick={() => verifySettlement(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <RefreshCw size={15}/>} Verify settlement</button>
-                    : (session.account === job.agreement.buyerAccount || (session.account === job.agreement.providerOwnerAccount && Date.now() > Date.parse(job.acceptanceDeadline)))
+                    : !job.settlementSubmission && (session.account === job.agreement.buyerAccount || (session.account === job.agreement.providerOwnerAccount && Date.now() > Date.parse(job.acceptanceDeadline)))
                       ? <button className="workspace-primary-button" type="button" disabled={working || !escrowConfigured} onClick={() => settleJob(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <Wallet size={15}/>} {Date.now() > Date.parse(job.acceptanceDeadline) ? "Trigger timeout release" : "Accept and release payment"}</button>
                       : null}
                 </div>
