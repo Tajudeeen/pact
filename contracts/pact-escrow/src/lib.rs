@@ -27,7 +27,7 @@ pub struct DeliverParams {
     pub output_digest: [u8; 32],
 }
 
-#[derive(Serialize, Deserial, SchemaType, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, SchemaType, Clone, Copy, PartialEq, Eq)]
 pub enum JobStatus {
     Funded,
     Delivered,
@@ -35,7 +35,7 @@ pub enum JobStatus {
     Refunded,
 }
 
-#[derive(Serialize, Deserial, SchemaType, Clone, Copy)]
+#[derive(Serialize, SchemaType, Clone, Copy)]
 pub struct Job {
     pub buyer: AccountAddress,
     pub provider: AccountAddress,
