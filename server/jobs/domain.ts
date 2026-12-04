@@ -68,6 +68,15 @@ export interface JobDeliveryReceipt {
   outputDigest: string;
   providerOwnerAccount: string;
   signedAt: string;
+  accountInfoSnapshot: {
+    accountAddress: string;
+    accountThreshold: number;
+    credentials: Array<{
+      index: number;
+      threshold: number;
+      keys: Array<{ index: number; publicKey: string }>;
+    }>;
+  };
 }
 
 export interface JobRecord {
