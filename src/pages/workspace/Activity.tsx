@@ -337,7 +337,7 @@ export function ActivityPage() {
           <h1>Jobs</h1>
           <p>Create fixed-price agreements and inspect the records tied to your Concordium account.</p>
         </div>
-        <span className="workspace-readonly-pill">{escrowConfigured ? "CONCORDIUM TESTNET ESCROW READY" : "ESCROW CONTRACT NOT CONFIGURED"}</span>
+        <span className="workspace-readonly-pill">{escrowConfigured ? "CONCORDIUM TESTNET CONFIGURED" : "ESCROW CONTRACT NOT CONFIGURED"}</span>
       </div>
 
       <section className="workspace-panel">
