@@ -59,8 +59,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return payload;
 }
 
-function ccdToAtomic(value: string): string {
-  const match = /^(\d+)(?:\\.(\d{1,6}))?$/.exec(value.trim());
+export function ccdToAtomic(value: string): string {
+  const match = /^(\d+)(?:[.](\d{1,6}))?$/.exec(value.trim());
   if (!match) throw new Error("Enter a valid CCD amount with up to six decimal places.");
   const whole = BigInt(match[1]!);
   const fraction = BigInt((match[2] ?? "").padEnd(6, "0") || "0");
