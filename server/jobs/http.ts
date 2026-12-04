@@ -1,10 +1,12 @@
 import { Hono } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { RecordStore } from "../records";
 import type { Cis8004AgentResolver } from "../access/agent-registry-binding";
 import type { JobRecord } from "./domain";
 import { createJobAgreement } from "./domain";
 import { SqlJobRepository, JobRepositoryConflict } from "./repository";
+import { ConcordiumJobAuth, JobAuthError } from "./auth";
 
 const TESTNET = "ccd:4221332d34e1694168c2a0c0b3fd0f27" as const;
 
@@ -18,7 +20,9 @@ export interface JobPrincipalResolver {
 
 export interface JobHttpDependencies {
   store: RecordStore;
-  principal: JobPrincipalResolver;
+  principal?: JobPrincipalResolver;
+  auth?: ConcordiumJobAuth;
+  origin?: string;
   registry: Cis8004AgentResolver;
   now?: () => Date;
   createId?: () => string;
@@ -59,10 +63,65 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
   const createId = deps.createId ?? (() => globalThis.crypto.randomUUID());
 
   async function requirePrincipal(request: Request): Promise<JobPrincipal> {
-    const principal = await deps.principal.resolve(request);
+    const resolver = deps.auth ?? deps.principal;\n    const principal = resolver ? await resolver.resolve(request) : null;
     if (!principal || !validAccount(principal.account))
       throw new JobHttpError(401, "SIGN_IN_REQUIRED", "Sign in with a Concordium account first.");
     return principal;
+  }
+
+  if (deps.auth) {
+    app.post("/api/jobs/auth/challenge", async (c) => {
+      const parsed = z.object({ account: z.string().min(45).max(55) }).strict()
+        .safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success)
+        return c.json({ code: "INVALID_INPUT", message: "A valid Concordium account is required." }, 400);
+      try {
+        const challenge = deps.auth!.issueChallenge(parsed.data.account);
+        c.header("Cache-Control", "no-store");
+        return c.json(challenge, 201);
+      } catch (error) {
+        if (error instanceof JobAuthError)
+          return c.json({ code: error.code, message: error.message }, 400);
+        throw error;
+      }
+    });
+
+    app.post("/api/jobs/auth/verify", async (c) => {
+      const parsed = z.object({
+        challengeId: z.string().regex(/^[a-f0-9]{32}$/),
+        signature: z.unknown(),
+      }).strict().safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success)
+        return c.json({ code: "INVALID_INPUT", message: "A valid challenge ID and Concordium signature are required." }, 400);
+      try {
+        const session = await deps.auth!.verifyChallenge(parsed.data.challengeId, parsed.data.signature);
+        setCookie(c, deps.auth!.cookieName(), session.token, {
+          httpOnly: true,
+          secure: deps.origin ? new URL(deps.origin).protocol === "https:" : true,
+          sameSite: "Strict",
+          path: "/",
+          maxAge: 86400,
+        });
+        c.header("Cache-Control", "no-store");
+        return c.json({ account: session.account, expiresAt: session.expiresAt });
+      } catch (error) {
+        if (error instanceof JobAuthError)
+          return c.json({ code: error.code, message: error.message }, 401);
+        throw error;
+      }
+    });
+
+    app.get("/api/jobs/auth/session", async (c) => {
+      const principal = await deps.auth!.resolve(c.req.raw);
+      return c.json({ authenticated: Boolean(principal), account: principal?.account ?? null });
+    });
+
+    app.post("/api/jobs/auth/logout", (c) => {
+      const token = getCookie(c, deps.auth!.cookieName());
+      if (token) deps.auth!.revoke(token);
+      deleteCookie(c, deps.auth!.cookieName(), { path: "/" });
+      return c.json({ ok: true });
+    });
   }
 
   app.get("/api/jobs", async (c) => {
@@ -145,7 +204,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
   });
 
   app.onError((error, c) => {
-    if (error instanceof JobHttpError)
+    if (error instanceof JobAuthError)\n      return c.json({ code: error.code, message: error.message }, 401);\n    if (error instanceof JobHttpError)
       return c.json({ code: error.code, message: error.message }, error.status as 400);
     if (error instanceof z.ZodError)
       return c.json({ code: "INVALID_INPUT", message: error.issues[0]?.message ?? "Invalid input." }, 400);
