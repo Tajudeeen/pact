@@ -8,11 +8,12 @@ import { createJobAgreement } from "./domain";
 import { SqlJobRepository, JobRepositoryConflict } from "./repository";
 import { ConcordiumJobAuth, JobAuthError } from "./auth";
 import {
+  verifyDeliveredSubmission,
   verifyFundedSubmission,
   type ConcordiumContractAddress,
   type ConcordiumSubmissionStatus,
 } from "./concordium-chain";
-import type { JobChainEvidence } from "./domain";
+import type { JobChainEvidence, JobDeliveryReceipt, JobRecord } from "./domain";
 
 const TESTNET = "ccd:4221332d34e1694168c2a0c0b3fd0f27" as const;
 
@@ -63,6 +64,10 @@ function digestBytes(value: string): number[] {
 
 function sha256Bytes(value: string): number[] {
   return Array.from(createHash("sha256").update(value, "utf8").digest());
+}
+
+function sha256Hex(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex");
 }
 
 /**
@@ -473,6 +478,298 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     }, evidence);
     c.header("Cache-Control", "no-store");
     return c.json({ status: "verified", job: funded });
+  });
+
+  app.post("/api/jobs/:jobId/delivery/receipt/challenge", async (c) => {
+    const principal = await requirePrincipal(c.req.raw);
+    const jobId = c.req.param("jobId");
+    const record = repository.get(jobId);
+    if (!record || record.status !== "FUNDED")
+      return c.json({ code: "JOB_NOT_READY", message: "A funded job is required before submitting delivery evidence." }, 409);
+    if (principal.account !== record.agreement.providerOwnerAccount)
+      return c.json({ code: "FORBIDDEN", message: "Only the verified provider owner can sign the delivery receipt." }, 403);
+    if (!record.fundingEvidence)
+      return c.json({ code: "FUNDING_EVIDENCE_MISSING", message: "The job has no verified Concordium funding evidence." }, 409);
+    if (!deps.auth) return c.json({ code: "SIGNATURE_VERIFICATION_UNAVAILABLE", message: "Concordium account signature verification is not configured." }, 503);
+
+    const parsed = z.object({
+      outputUri: z.string().url().max(2048),
+      outputDigest: z.string().regex(/^(?:0x)?[0-9a-fA-F]{64}$/),
+    }).strict().safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success)
+      return c.json({ code: "INVALID_DELIVERY_EVIDENCE", message: "Provide an HTTPS delivery URL and a 32-byte SHA-256 digest." }, 400);
+    let outputUrl: URL;
+    try { outputUrl = new URL(parsed.data.outputUri); }
+    catch { return c.json({ code: "INVALID_DELIVERY_URL", message: "The delivery URL is invalid." }, 400); }
+    if (outputUrl.protocol !== "https:" || outputUrl.username || outputUrl.password)
+      return c.json({ code: "INVALID_DELIVERY_URL", message: "Delivery evidence must use a public HTTPS URL without embedded credentials." }, 400);
+    if (Date.parse(record.agreement.deliveryDeadline) <= now().getTime())
+      return c.json({ code: "DELIVERY_DEADLINE_PASSED", message: "The delivery deadline has passed." }, 409);
+
+    const provider = await deps.registry.resolve({
+      tokenAddress: record.agreement.providerAgentId,
+      network: TESTNET,
+    });
+    if (
+      !provider ||
+      provider.status !== "Active" ||
+      provider.tokenAddress !== record.agreement.providerAgentId ||
+      provider.ownerAccount !== record.agreement.providerOwnerAccount ||
+      provider.agentWallet !== record.agreement.providerWallet ||
+      record.ownerAuthorization?.account !== provider.ownerAccount ||
+      record.ownerAuthorization.providerWallet !== provider.agentWallet ||
+      record.ownerAuthorization.termsHash !== record.agreement.termsHash
+    ) return c.json({ code: "PROVIDER_BINDING_CHANGED", message: "The current CIS-8004 owner and payout wallet no longer match this agreement." }, 409);
+
+    const issuedAt = now();
+    const expiresAt = new Date(issuedAt.getTime() + 5 * 60_000);
+    const outputDigest = `0x${parsed.data.outputDigest.replace(/^0x/i, "").toLowerCase()}`;
+    const message = JSON.stringify({
+      domain: "pact-trustbond-delivery-receipt",
+      version: 1,
+      network: "concordium-testnet",
+      jobId: record.agreement.jobId,
+      jobIdHash: sha256Hex(record.agreement.jobId),
+      termsHash: record.agreement.termsHash,
+      buyerAccount: record.agreement.buyerAccount,
+      providerAgentId: record.agreement.providerAgentId,
+      providerAgentHash: sha256Hex(record.agreement.providerAgentId),
+      providerOwnerAccount: record.agreement.providerOwnerAccount,
+      providerWallet: record.agreement.providerWallet,
+      amountMicroCcd: record.agreement.amountAtomic,
+      fundingTransactionHash: record.fundingEvidence.transactionHash,
+      outputDigest,
+      outputUri: outputUrl.toString(),
+      deliveryDeadline: record.agreement.deliveryDeadline,
+      issuedAt: issuedAt.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+      nonce: (deps.createId ?? (() => crypto.randomUUID().replace(/-/g, "")))(),
+    });
+    const challengeId = (deps.createId ?? (() => crypto.randomUUID().replace(/-/g, "")))();
+    repository.createOwnerChallenge({
+      id: challengeId,
+      jobId,
+      account: principal.account,
+      message,
+      expires: expiresAt.getTime(),
+    });
+    c.header("Cache-Control", "no-store");
+    return c.json({ challengeId, message, expiresAt: expiresAt.toISOString() });
+  });
+
+  app.post("/api/jobs/:jobId/delivery/receipt/verify", async (c) => {
+    const principal = await requirePrincipal(c.req.raw);
+    const parsed = z.object({
+      challengeId: z.string().min(16).max(128),
+      signature: z.unknown(),
+    }).strict().safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success)
+      return c.json({ code: "INVALID_RECEIPT_SIGNATURE", message: "A delivery challenge and Concordium signature are required." }, 400);
+    const jobId = c.req.param("jobId");
+    const record = repository.get(jobId);
+    if (!record || record.status !== "FUNDED")
+      return c.json({ code: "JOB_NOT_READY", message: "A funded job is required before verifying delivery evidence." }, 409);
+    if (principal.account !== record.agreement.providerOwnerAccount)
+      return c.json({ code: "FORBIDDEN", message: "Only the verified provider owner can sign the delivery receipt." }, 403);
+    if (!deps.auth) return c.json({ code: "SIGNATURE_VERIFICATION_UNAVAILABLE", message: "Concordium account signature verification is not configured." }, 503);
+
+    const challenge = repository.getOwnerChallenge(parsed.data.challengeId);
+    const currentTime = now();
+    if (
+      !challenge ||
+      challenge.job_id !== jobId ||
+      challenge.account !== principal.account ||
+      challenge.consumed !== 0 ||
+      challenge.expires <= currentTime.getTime()
+    ) return c.json({ code: "DELIVERY_CHALLENGE_EXPIRED", message: "The delivery challenge is missing, expired, or already used. Request a new one." }, 409);
+
+    let payload: Record<string, unknown>;
+    try { payload = JSON.parse(challenge.message) as Record<string, unknown>; }
+    catch { return c.json({ code: "INVALID_DELIVERY_CHALLENGE", message: "The stored delivery challenge is malformed." }, 409); }
+    if (
+      payload.domain !== "pact-trustbond-delivery-receipt" ||
+      payload.version !== 1 ||
+      payload.network !== "concordium-testnet" ||
+      payload.jobId !== record.agreement.jobId ||
+      payload.termsHash !== record.agreement.termsHash ||
+      payload.buyerAccount !== record.agreement.buyerAccount ||
+      payload.providerAgentId !== record.agreement.providerAgentId ||
+      payload.providerOwnerAccount !== record.agreement.providerOwnerAccount ||
+      payload.providerWallet !== record.agreement.providerWallet ||
+      payload.amountMicroCcd !== record.agreement.amountAtomic ||
+      payload.fundingTransactionHash !== record.fundingEvidence?.transactionHash ||
+      typeof payload.outputDigest !== "string" ||
+      !/^0x[0-9a-f]{64}$/.test(payload.outputDigest) ||
+      typeof payload.outputUri !== "string"
+    ) return c.json({ code: "DELIVERY_CHALLENGE_MISMATCH", message: "The signed delivery challenge no longer matches the immutable job agreement." }, 409);
+
+    const provider = await deps.registry.resolve({
+      tokenAddress: record.agreement.providerAgentId,
+      network: TESTNET,
+    });
+    if (
+      !provider ||
+      provider.status !== "Active" ||
+      provider.ownerAccount !== record.agreement.providerOwnerAccount ||
+      provider.agentWallet !== record.agreement.providerWallet ||
+      record.ownerAuthorization?.account !== provider.ownerAccount ||
+      record.ownerAuthorization.providerWallet !== provider.agentWallet ||
+      record.ownerAuthorization.termsHash !== record.agreement.termsHash
+    ) return c.json({ code: "PROVIDER_BINDING_CHANGED", message: "The current CIS-8004 owner and payout wallet no longer match this agreement." }, 409);
+
+    const signatureValid = await deps.auth.verifyAccountMessage(principal.account, challenge.message, parsed.data.signature);
+    if (!signatureValid)
+      return c.json({ code: "INVALID_RECEIPT_SIGNATURE", message: "The delivery receipt signature could not be verified against the provider owner's Concordium account." }, 401);
+    if (!repository.consumeOwnerChallenge(parsed.data.challengeId, currentTime.getTime()))
+      return c.json({ code: "DELIVERY_CHALLENGE_REPLAYED", message: "This delivery challenge has already been used." }, 409);
+
+    const receipt: JobDeliveryReceipt = {
+      version: 1,
+      challengeId: parsed.data.challengeId,
+      message: challenge.message,
+      signature: parsed.data.signature,
+      outputUri: payload.outputUri as string,
+      outputDigest: payload.outputDigest as string,
+      providerOwnerAccount: principal.account,
+      signedAt: currentTime.toISOString(),
+    };
+    const updated = repository.attachDeliveryReceipt(jobId, receipt);
+    c.header("Cache-Control", "no-store");
+    return c.json({ status: "verified", receipt: updated.deliveryReceipt, job: updated });
+  });
+
+  app.post("/api/jobs/:jobId/delivery/prepare", async (c) => {
+    const principal = await requirePrincipal(c.req.raw);
+    const jobId = c.req.param("jobId");
+    const record = repository.get(jobId);
+    if (!record || record.status !== "FUNDED" || !record.deliveryReceipt)
+      return c.json({ code: "DELIVERY_RECEIPT_REQUIRED", message: "A funded job with a verified provider-signed delivery receipt is required." }, 409);
+    if (![record.agreement.providerOwnerAccount, record.agreement.providerWallet].includes(principal.account))
+      return c.json({ code: "FORBIDDEN", message: "Only the verified provider owner or registered payout wallet can submit delivery." }, 403);
+    if (!deps.escrow?.schemaBase64 || !deps.escrow.contract?.index)
+      return c.json({ code: "ESCROW_NOT_CONFIGURED", message: "The Concordium escrow contract is not configured for this deployment." }, 503);
+    if (Date.parse(record.agreement.deliveryDeadline) <= now().getTime())
+      return c.json({ code: "DELIVERY_DEADLINE_PASSED", message: "The delivery deadline has passed." }, 409);
+    const provider = await deps.registry.resolve({
+      tokenAddress: record.agreement.providerAgentId,
+      network: TESTNET,
+    });
+    if (
+      !provider ||
+      provider.status !== "Active" ||
+      provider.ownerAccount !== record.agreement.providerOwnerAccount ||
+      provider.agentWallet !== record.agreement.providerWallet ||
+      record.ownerAuthorization?.account !== provider.ownerAccount ||
+      record.ownerAuthorization.providerWallet !== provider.agentWallet ||
+      record.ownerAuthorization.termsHash !== record.agreement.termsHash
+    ) return c.json({ code: "PROVIDER_BINDING_CHANGED", message: "The current CIS-8004 owner and payout wallet no longer match this agreement." }, 409);
+
+    return c.json({
+      contract: deps.escrow.contract,
+      schemaBase64: deps.escrow.schemaBase64,
+      amountMicroCcd: "0",
+      receiveName: "pact_escrow.deliver",
+      parameters: {
+        job_id: sha256Bytes(record.agreement.jobId),
+        output_digest: digestBytes(record.deliveryReceipt.outputDigest),
+      },
+    });
+  });
+
+  app.post("/api/jobs/:jobId/delivery/confirm", async (c) => {
+    const principal = await requirePrincipal(c.req.raw);
+    const parsed = z.object({
+      transactionHash: z.string().regex(/^[0-9a-fA-F]{64}$/),
+    }).strict().safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success)
+      return c.json({ code: "INVALID_TRANSACTION_HASH", message: "A valid Concordium transaction hash is required." }, 400);
+    const jobId = c.req.param("jobId");
+    const record = repository.get(jobId);
+    if (!record || record.status !== "FUNDED" || !record.deliveryReceipt)
+      return c.json({ code: "JOB_NOT_DELIVERABLE", message: "The job is not ready for delivery verification." }, 409);
+    if (![record.agreement.providerOwnerAccount, record.agreement.providerWallet].includes(principal.account))
+      return c.json({ code: "FORBIDDEN", message: "Only the verified provider owner or registered payout wallet can submit delivery." }, 403);
+    if (!deps.chain || !deps.escrow?.contract.index)
+      return c.json({ code: "CHAIN_VERIFICATION_UNAVAILABLE", message: "Concordium escrow verification is not configured." }, 503);
+
+    const provider = await deps.registry.resolve({
+      tokenAddress: record.agreement.providerAgentId,
+      network: TESTNET,
+    });
+    if (
+      !provider ||
+      provider.status !== "Active" ||
+      provider.ownerAccount !== record.agreement.providerOwnerAccount ||
+      provider.agentWallet !== record.agreement.providerWallet ||
+      record.ownerAuthorization?.account !== provider.ownerAccount ||
+      record.ownerAuthorization.providerWallet !== provider.agentWallet ||
+      record.ownerAuthorization.termsHash !== record.agreement.termsHash
+    ) return c.json({ code: "PROVIDER_BINDING_CHANGED", message: "The current CIS-8004 owner and payout wallet no longer match this agreement." }, 409);
+
+    const status = await deps.chain.submissionStatus(parsed.data.transactionHash);
+    const submittedAt = now().toISOString();
+    if (status.status === "absent") {
+      if (!record.deliverySubmission) {
+        repository.attachDeliverySubmission(jobId, parsed.data.transactionHash, submittedAt);
+        return c.json({ status: "pending", job: repository.get(jobId) }, 202);
+      }
+      if (record.deliverySubmission.transactionHash === parsed.data.transactionHash.toLowerCase()) {
+        if (now().getTime() - Date.parse(record.deliverySubmission.submittedAt) < 120_000)
+          return c.json({ status: "pending", job: record }, 202);
+        repository.clearDeliverySubmission(jobId, parsed.data.transactionHash, submittedAt);
+      }
+      return c.json({ code: "TRANSACTION_NOT_FOUND", message: "Concordium does not know this delivery transaction. The pending submission was cleared so you can submit again." }, 409);
+    }
+    repository.attachDeliverySubmission(jobId, parsed.data.transactionHash, submittedAt);
+    if (status.status === "received" || status.status === "committed")
+      return c.json({ status: "pending", job: repository.get(jobId) }, 202);
+    if (status.status !== "finalized")
+      return c.json({ code: "TRANSACTION_NOT_FINALIZED", message: "Concordium has not finalized this delivery transaction yet." }, 409);
+    if (status.outcome === "reject") {
+      repository.clearDeliverySubmission(jobId, parsed.data.transactionHash, submittedAt);
+      return c.json({ code: "DELIVERY_TRANSACTION_REJECTED", message: "Concordium finalized this delivery transaction as rejected. You can submit a corrected transaction." }, 422);
+    }
+    if (status.transactionHash && status.transactionHash.toLowerCase() !== parsed.data.transactionHash.toLowerCase())
+      return c.json({ code: "TRANSACTION_HASH_MISMATCH", message: "The Wallet Proxy returned a different transaction hash." }, 422);
+
+    let verified;
+    try {
+      verified = verifyDeliveredSubmission({
+        ...status,
+        transactionHash: parsed.data.transactionHash.toLowerCase(),
+      }, {
+        jobId: record.agreement.jobId,
+        outputDigest: record.deliveryReceipt.outputDigest,
+        providerAccount: record.agreement.providerWallet,
+        providerOwnerAccount: record.agreement.providerOwnerAccount,
+        senderAccount: principal.account,
+        deliveryDeadlineMs: Date.parse(record.agreement.deliveryDeadline),
+        contract: deps.escrow.contract,
+      });
+    } catch (error) {
+      return c.json({
+        code: "DELIVERY_EVIDENCE_MISMATCH",
+        message: error instanceof Error ? error.message : "The finalized transaction did not match the signed delivery receipt.",
+      }, 422);
+    }
+
+    const evidence: JobChainEvidence = {
+      transactionHash: verified.transactionHash,
+      blockHash: verified.blockHash,
+      contract: verified.contract,
+      receiveName: verified.receiveName,
+      eventHex: verified.eventHex,
+      verifiedAt: now().toISOString(),
+    };
+    const deliveredAt = new Date(verified.chainTimestampMs!).toISOString();
+    const delivered = repository.transition(jobId, "FUNDED", {
+      type: "DELIVER",
+      at: deliveredAt,
+      outputDigest: record.deliveryReceipt.outputDigest as `0x${string}`,
+      transactionRef: evidence.transactionHash,
+    }, evidence);
+    c.header("Cache-Control", "no-store");
+    return c.json({ status: "verified", job: delivered });
   });
 
   app.get("/api/jobs/provider/:agentId", async (c) => {
