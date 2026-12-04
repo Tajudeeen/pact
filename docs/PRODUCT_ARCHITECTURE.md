@@ -1,81 +1,80 @@
-# Pact Access product architecture
+# Pact product architecture
 
-## Product shape
+> Current direction: agent work trust and conditional settlement. The earlier Pact Access route map is retained in Git history. The old access-gateway implementation remains a reusable identity/payment integration, not the complete new product.
 
-Pact Access has two distinct surfaces:
+## Product surfaces
 
-- Public website at `/`: product explanation, trust model, integration documentation, and entry points.
-- Operational workspace at `/app/*`: operational views for registry lookups, owner verification, payment readiness, and audit evidence.
+- Public site: explain the agent-work trust problem, protocol flow, integration boundaries, and honest implementation status.
+- Workspace: inspect agents, verify owner control, review jobs and settlement readiness, and inspect verifiable work evidence.
+- API: own job lifecycle and receipt validation. Never trust browser state for identity, escrow, or settlement decisions.
 
-The workspace must not imply authentication or seller tenancy until those capabilities exist. The first release is a single-operator testnet workspace.
+## Current workspace routes
 
-## Route map
-
-| Route | Responsibility | Data source |
+| Route | Responsibility | Current source |
 | --- | --- | --- |
-| `/` | Public product site | Static product content |
-| `/app/overview` | System health and current integration readiness | Main Worker health and facilitator payment health |
-| `/app/agents` | Look up a CIS-8004 badge and inspect registry verification | Main Worker registry endpoint |
-| `/app/verification` | Request a challenge and verify the current owner signature | Main Worker challenge and proof endpoints |
-| `/app/payments` | Inspect x402 facilitator readiness and settlement availability | Facilitator payment-health endpoint |
-| `/app/activity` | Sanitized request and settlement audit trail | Future read-only audit API, not yet exposed |
-| `/app/settings` | Read-only network and registry configuration | Documented build-time configuration |
-| `/app/evidence` | Judge re-verification: copyable commands, verified claims, honest gaps | Live endpoints + public repository |
+| `/app/overview` | Service and integration readiness | Existing access Worker and facilitator health endpoints |
+| `/app/agents` | CIS-8004 registration and Agent Card lookup | Existing Concordium registry endpoint |
+| `/app/verification` | Current owner account-control proof | Existing challenge and proof endpoints |
+| `/app/payments` | x402 facilitator readiness and escrow implementation status | Existing payment-health endpoint plus explicit implementation status |
+| `/app/activity` | Job outcomes and portable work evidence | Not connected until the new receipt/event API exists |
+| `/app/evidence` | Reproducible claims, test commands, and known gaps | Repository and live endpoint checks |
+| `/app/settings` | Read-only network and deployment configuration | Build-time configuration |
 
-Unknown routes inside the workspace render a workspace-level not-found page. They must not silently redirect to the marketing homepage.
+## Reusable existing infrastructure
 
-## Frontend boundaries
+- Concordium CIS-8004 registry lookup and Agent Card checks.
+- Current registry owner and `agentWallet` binding.
+- One-use, short-lived owner challenge.
+- Server-side account-signature verification using fresh Concordium account credentials.
+- Cloudflare Worker and D1 operational infrastructure.
+- x402 Concordium facilitator source and buyer-agent example.
 
-- `src/main.tsx` owns only router setup, global styles, and the root render.
-- `src/App.tsx` owns the route tree and public/workspace separation.
-- `src/layouts/WorkspaceLayout.tsx` owns workspace navigation, responsive shell, active route state, and page chrome.
-- `src/pages/workspace/*` owns route-level screens. The evidence screen lists exact re-verification commands and must never present a simulated success as proof.
-- `src/components/OwnerProofConsole.tsx` owns the owner-proof interaction and uses only the dedicated Pact Access transport. The verification route composes it.
-- `src/access/api.ts` is the dedicated same-origin Pact Access transport. It always calls the Vercel `/api/*` rewrites, including in preview builds, and never enters the legacy browser-local trading simulator.
-- `src/api.ts` remains the legacy trading application transport and preview adapter. Pact Access screens must not import it.
-- Existing Somnia market/session state is legacy and must not be mounted in the Pact Access runtime.
+These components were built for a protected-resource gateway. Reuse them behind explicit interfaces. Do not silently treat a successful owner proof or x402 payment as a completed escrow job.
 
-## Backend trust boundaries
+## New protocol modules required
 
-- Main access Worker: health, registry verification, one-use owner challenges, and owner-signature verification.
-- Facilitator Worker: x402 requirements, payment settlement/finality, protected-resource upload and release.
-- D1: request state, sanitized audit events, and protected resource metadata/content.
-- Vercel: public website, workspace shell, and same-origin API proxy.
-- Concordium: authoritative registry and account credential state.
+1. **Agent identity adapter:** resolve trusted registry data, active owner, and payment wallet. Reject stale or invalid bindings.
+2. **Job agreement:** immutable job terms containing buyer, provider, service, asset, amount, deadline, acceptance window, and dispute policy.
+3. **Escrow adapter:** submit and verify on-chain funding, release, and refund transitions. Contract state is authoritative.
+4. **Delivery receipt:** canonical job identifier, terms digest, output digest or content reference, delivery timestamp, provider signature, buyer decision, and settlement transaction references.
+5. **Evidence index:** append-only, queryable events derived from verified signatures and chain state. Never trust a client-submitted score.
+6. **Settlement coordinator:** idempotent transaction submission and reconciliation. Unknown transaction status must remain pending, never be retried as a new payment.
 
-Frontend state is presentation only. No page can authorize access or mark a payment successful. The server must re-check registry state and proof, settle payment, confirm finality, and only then release resource bytes.
+## Data authority
 
-## Data honesty rules
+| Data | Authority |
+| --- | --- |
+| Agent registration, current owner, payment wallet | Concordium trusted registry |
+| Owner account-key control | Server-verified Concordium signature |
+| Escrow balance and terminal settlement state | Concordium contract state |
+| Job terms | Canonical signed agreement and terms hash |
+| Delivery evidence | Signed receipt plus content hash/reference |
+| Reputation inputs | Verified job and settlement events |
+| UI status | Presentation only |
 
-- No seeded activity, fabricated transactions, fake agents, invented balances, or sample success metrics in production UI.
-- If an endpoint is missing, show that the capability is not connected and identify the backend contract needed.
-- A payment-health response is readiness evidence, not a payment.
-- A registry lookup is not owner authorization.
-- A verified owner signature is not a settled payment.
-- A submitted transaction is not finality.
-- Do not label the workspace authenticated until a real authentication and authorization model exists.
+D1 may index events and job metadata. It must never become the authority for funds held by an escrow contract.
 
-## Initial release scope
+## Security rules
 
-1. Route separation and responsive workspace shell.
-2. Live health and payment-readiness views using documented endpoints.
-3. Live CIS-8004 registry lookup.
-4. Owner verification flow re-used from the existing proof console.
-5. Explicit unavailable state for audit history until a sanitized audit API is exposed.
-6. Route, accessibility, loading, error, and mobile-navigation tests.
-7. Remove legacy trading providers from the Pact Access runtime without deleting their historical source.
+- Re-check the current registry owner and registered payment wallet at authorization and settlement boundaries.
+- Bind owner proof to the job, parties, terms digest, network, nonce, and expiry.
+- Never release funds based on a frontend flag or a client-supplied transaction hash.
+- Verify transaction finality and contract state before displaying settlement as complete.
+- Use idempotency keys for job funding and settlement requests.
+- Reject replayed receipts, stale terms, changed wallets, wrong assets, wrong amounts, and wrong networks.
+- Keep private keys and reusable proof material out of browser storage, logs, and audit responses.
+- Do not label a job "disputed", "refunded", or "paid" until the authoritative transition is verified.
+- Avoid a single opaque reputation score. Show the underlying evidence and how any aggregate is calculated.
 
-## Follow-on backend contracts
+## Release gates
 
-- `GET /api/access/audit?limit=&cursor=`: sanitized, paginated request/proof/payment/delivery events. Never return raw signatures, credential blobs, private keys, or protected resource bytes.
-- Seller/resource management endpoints: separate read/write scopes and server-side authorization before exposing resource configuration.
-- Authentication and tenancy: only add when the seller/operator model is defined. Scope every record and mutation to a verified principal.
-- Payment history: derive from finalized facilitator/D1 settlement records, not client-side transaction claims.
+The new product is not end-to-end until all of these are true:
 
-## Security and release gates
-
-- Every write action remains server-authoritative and request-bound.
-- Route guards are not security controls. Backend authorization is mandatory for future authenticated routes.
-- No secret or private key is sent to the browser.
-- The UI must preserve fail-closed messaging for invalid proof, stale registry state, unknown payment state, and unavailable chain services.
-- CI must pass type-check, tests, production build, and Cloudflare checks before merge.
+1. A valid CIS-8004 agent passes the trusted registry verifier.
+2. The current owner signs a job-bound challenge and the backend verifies it.
+3. A real testnet escrow contract is deployed and its source/build is reproducible.
+4. Funding is confirmed on-chain for the exact agreed amount and asset.
+5. Delivery is represented by a signed receipt bound to the job terms.
+6. Acceptance releases funds, while the defined timeout/rejection path behaves as specified.
+7. A third party can independently inspect the contract state, transaction, and receipt.
+8. Tests cover replay, stale owner, changed wallet, wrong amount, duplicate funding, failed transaction, timeout, and conflicting decisions.
