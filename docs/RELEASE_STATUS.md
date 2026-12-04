@@ -8,22 +8,22 @@ Pact is trust and conditional-settlement infrastructure for agent work. The firs
 
 ## Current implementation
 
-- Frontend: React application with a public protocol landing page and a read-only engineering workspace.
+- Frontend: React workspace with Concordium browser-wallet login, buyer job creation/listing, provider job inbox, and job-bound owner signing.
 - Identity foundation: CIS-8004 registry lookup, Agent Card validation, current owner and registered `agentWallet` resolution, and server-side Concordium account-signature verification.
 - Job domain: immutable agreement hashing and deterministic lifecycle transitions.
 - Persistence: SQL job repository using the shared RecordStore abstraction.
-- API: authenticated job creation and buyer/provider-scoped job reads.
+- API: authenticated job creation, buyer/provider-scoped reads, one-time job-bound provider-owner challenges, server-side signature verification, replay rejection, and persisted authorization evidence.
 - Escrow: first-pass Rust contract at `contracts/pact-escrow`.
-- Contract verification: PR #19 documentation clarification is merged. PR #20 adds Concordium entrypoint integration coverage. Check its Actions runs for the current result.
+- Contract verification: the dedicated escrow workflow has previously failed because of a malformed Rust test helper. The corrected test source is now included in PR #22. Check the latest escrow-contract Actions run before treating it as verified.
 
 ## Not yet verified
 
-- Job-bound owner proof is not yet wired through the full job authorization path.
+- Provider-owner authorization is implemented and tested at the API layer. It is not yet bound into a deployed contract call or rechecked by an on-chain contract.
 - The escrow contract has no published testnet deployment address.
 - No real testnet funding, delivery, acceptance, timeout release, or refund has been demonstrated.
 - x402 is not an escrow implementation. A direct x402 payout to a provider must not be described as conditional escrow.
 - Signed portable delivery receipts and an independent receipt-verification API remain outstanding.
-- No end-to-end browser-to-chain job has been demonstrated.
+- No end-to-end browser-to-chain job has been demonstrated. The browser flow currently stops after agreement creation and provider-owner authorization.
 
 ## Authority boundaries
 
