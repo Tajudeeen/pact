@@ -452,7 +452,7 @@ function encodeLengthDelimitedField(fieldNumber, value) {
   return concatBytes(new Uint8Array([(fieldNumber << 3) | 2]), new Uint8Array(prefix), value);
 }
 
-async function fetchConcordiumAccountInfo(account) {
+export async function fetchConcordiumAccountInfo(account) {
   const addressBytes = await decodeAccountAddress(account);
   // AccountInfoRequest { block_hash: { last_final: {} }, account_identifier: { address: { value: addressBytes } } }
   const lastFinalBlock = new Uint8Array([18, 0]);
@@ -535,12 +535,16 @@ function hexBytes(value, expectedLength) {
   return bytes;
 }
 
-async function verifyConcordiumMessageSignature(message, account, signature, accountInfo) {
+export async function verifyConcordiumMessageSignature(message, account, signature, accountInfo) {
   const credentialSignatures = Object.entries(signature);
   if (credentialSignatures.length < accountInfo.accountThreshold)
     return false;
 
-  const addressBytes = await decodeAccountAddress(account);
+  const addressBytes = account
+    ? await decodeAccountAddress(account)
+    : accountInfo?.accountAddress;
+  if (!(addressBytes instanceof Uint8Array) || addressBytes.length !== 32)
+    throw new Error("Concordium account information has no valid account address.");
   const messageDigest = await sha256(concatBytes(
     addressBytes,
     new Uint8Array(8),

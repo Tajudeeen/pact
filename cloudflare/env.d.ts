@@ -4,6 +4,8 @@ interface __BaseEnv_Env {
 	PACT_ORIGIN: string;
 	PACT_TESTNET_TRADING: string;
 	PACT_TESTNET_OWNER: string;
+	CONCORDIUM_AGENT_REGISTRY_INDEX: string;
+	CONCORDIUM_AGENT_REGISTRY_SUBINDEX: string;
 	PACT_LANE: DurableObjectNamespace<import("./worker").PactLane>;
 	PACT_MARKETS: DurableObjectNamespace<import("./worker").PactMarketFeed>;
 }
@@ -16,6 +18,8 @@ declare namespace Cloudflare {
 		PACT_ORIGIN: string;
 		PACT_TESTNET_TRADING: string;
 		PACT_TESTNET_OWNER: string;
+	CONCORDIUM_AGENT_REGISTRY_INDEX: string;
+	CONCORDIUM_AGENT_REGISTRY_SUBINDEX: string;
 		PACT_LANE: DurableObjectNamespace<import("./worker").PactLane>;
 		PACT_MARKETS: DurableObjectNamespace<import("./worker").PactMarketFeed>;
 	}
@@ -26,7 +30,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "PACT_ORIGIN" | "PACT_TESTNET_TRADING" | "PACT_TESTNET_OWNER">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "PACT_ORIGIN" | "PACT_TESTNET_TRADING" | "PACT_TESTNET_OWNER" | "CONCORDIUM_AGENT_REGISTRY_INDEX" | "CONCORDIUM_AGENT_REGISTRY_SUBINDEX">> {}
 }
 declare module "*.txt" {
 	const value: string;

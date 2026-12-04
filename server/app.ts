@@ -12,6 +12,7 @@ import type { MarketBoard } from "../src/core/markets";
 import { RELEASE } from "./release";
 import { NetworkCheckError } from "./dreamdex";
 import type { PactAccessHttpApp } from "./access/http";
+import { createJobHttpRoutes, type JobHttpDependencies } from "./jobs/http";
 const id = z.string().min(1).max(150);
 export function createApp(
   service: PactService,
@@ -21,6 +22,7 @@ export function createApp(
   rate = new Map<string, { at: number; count: number }>(),
   getMarkets?: () => Promise<MarketBoard>,
   pactAccess?: { app: PactAccessHttpApp; routePath: string },
+  jobApi?: Omit<JobHttpDependencies, "store">,
 ) {
   const auth = new Auth(service.store, origin, service.now, allowedOwner),
     app = new Hono<{
@@ -104,6 +106,7 @@ export function createApp(
       c.set("mode", session.mode);
     } else if (
       !publicApiPaths.includes(c.req.path) &&
+      !(jobApi && (c.req.path === "/api/jobs" || c.req.path.startsWith("/api/jobs/"))) &&
       !/^\/api\/plans\/[^/]+$/.test(c.req.path)
     )
       throw new Fault(
@@ -114,6 +117,7 @@ export function createApp(
     await next();
   });
   if (pactAccess) app.route("/", pactAccess.app);
+  if (jobApi) app.route("/", createJobHttpRoutes({ store: service.store, ...jobApi }));
   const requireUser = (owner: string | undefined) => {
     if (!owner) throw new Fault("SIGN_IN_REQUIRED", "Sign in first.", 401);
     return owner;

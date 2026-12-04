@@ -24,6 +24,8 @@ jobs:
       - run: pnpm build
       - name: Bundle Pact Access Worker with Wrangler
         run: pnpm exec wrangler deploy --dry-run --config wrangler.access.jsonc
+      - name: Bundle main Pact Worker with Wrangler
+        run: pnpm exec wrangler deploy --dry-run --config wrangler.jsonc
       - name: Install facilitator dependencies
         working-directory: cloudflare/facilitator-worker
         run: npm install --no-audit --no-fund

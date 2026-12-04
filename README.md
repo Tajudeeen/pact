@@ -55,12 +55,19 @@ The repository is being redirected from Pact Access to agent work trust and sett
 - x402 facilitator source and buyer-agent example.
 - Tests and operational documentation for the previous proof-gated resource flow.
 
-**Still required for the new product**
-- A tested job-agreement domain and SQLite lifecycle repository now exist. Authenticated job APIs, D1 persistence, and job-bound owner authorization are still required.
-- A first-pass Concordium escrow contract now exists under `contracts/pact-escrow`. It still needs a successful Wasm build, integration tests, and testnet deployment before Pact can claim live escrow.
-- A real end-to-end x402-to-escrow funding and settlement path.
+**Implemented in the current API branch**
+- Authenticated Concordium login challenges with five-minute expiry, fresh account credentials, signature verification, one-time challenge consumption, and hashed session tokens.
+- Job creation and private job reads backed by Durable Object SQLite through the shared `RecordStore`.
+- Buyer identity is taken from the authenticated session. Provider owner and payout wallet are resolved from the trusted CIS-8004 registry, and the token address is checked against the configured registry contract tuple.
+- Job API routes are mounted in the main Cloudflare Worker. Registry lookup uses Concordium's hosted Agent Registry MCP service. Account credentials and signatures reuse the existing Worker-compatible gRPC-Web verification implementation.
+
+**Still required before calling the product complete**
+- A successful escrow Wasm build, contract integration tests, and testnet deployment for `contracts/pact-escrow`.
+- A tested end-to-end funding, delivery, acceptance, timeout release, and refund path driven by finalized Concordium transactions.
 - A verifiable work-receipt format and portable evidence query.
-- A real testnet transaction and independent explorer verification.
+- End-to-end browser testing with a real Concordium testnet account and a live CIS-8004 agent registered under contract `12802,0`.
+
+The job API records agreements only. It does not move funds or advance escrow state. The first integration is testnet-only and must fail closed if Concordium or the registry service is unavailable.
 
 Until those pieces are implemented and tested, Pact does not claim to provide live escrow, automatic arbitration, slashing, or portable reputation. Existing access-gateway endpoints are not evidence of those capabilities.
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ConcordiumMcpAgentResolver } from "../server/access/concordium-registry-mcp";
 
-const tokenAddress = "3FCRLpYrYdBNkbaBkrK2kmcnrdNqa4wSDYWGAWGZvG6Xi9eWtp";
+const tokenAddress = "JyP9TtQC3HCNrVCgTy9WG";
 const registryId = "ccd:4221332d34e1694168c2a0c0b3fd0f27/contract:12802";
 
 function mcpFetch(record: unknown) {

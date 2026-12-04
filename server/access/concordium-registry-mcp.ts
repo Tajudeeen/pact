@@ -20,6 +20,49 @@ interface McpCallResult {
 
 type FetchLike = typeof fetch;
 
+const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+async function tokenContract(tokenAddress: string): Promise<{ index: string; subindex: string }> {
+  let value = 0n;
+  for (const character of tokenAddress) {
+    const digit = BASE58.indexOf(character);
+    if (digit < 0) throw new Error("Invalid CIS-2 token address.");
+    value = value * 58n + BigInt(digit);
+  }
+  let hex = value.toString(16);
+  if (hex.length % 2) hex = "0" + hex;
+  const decoded = new Uint8Array(hex.match(/.{2}/g)?.map((byte) => parseInt(byte, 16)) ?? []);
+  let leading = 0;
+  while (leading < tokenAddress.length && tokenAddress[leading] === "1") leading++;
+  const bytes = new Uint8Array([...new Array(leading).fill(0), ...decoded]);
+  if (bytes.length < 10) throw new Error("Malformed CIS-2 token address.");
+  const payload = bytes.slice(0, -4);
+  const checksum = bytes.slice(-4);
+  const first = await crypto.subtle.digest("SHA-256", payload);
+  const second = new Uint8Array(await crypto.subtle.digest("SHA-256", first));
+  if (checksum.some((byte, index) => byte !== second[index]))
+    throw new Error("Invalid CIS-2 token checksum.");
+  let offset = 0;
+  if (payload[offset++] !== 2) throw new Error("Unsupported CIS-2 token address.");
+  const readUleb = () => {
+    let result = 0n;
+    let shift = 0n;
+    while (offset < payload.length && shift <= 63n) {
+      const byte = payload[offset++];
+      result |= BigInt(byte & 0x7f) << shift;
+      if ((byte & 0x80) === 0) return result.toString();
+      shift += 7n;
+    }
+    throw new Error("Malformed CIS-2 contract address.");
+  };
+  const index = readUleb();
+  const subindex = readUleb();
+  if (payload.length - offset !== 8)
+    throw new Error("Malformed CIS-2 token identifier.");
+  return { index, subindex };
+}
+
+
 function parseMcpResponse(raw: string): McpResponse {
   const trimmed = raw.trim();
   if (!trimmed) throw new Error("Concordium registry MCP returned an empty response.");
@@ -102,6 +145,14 @@ export class ConcordiumMcpAgentResolver implements Cis8004AgentResolver {
     network: AccessContext["network"];
   }): Promise<ResolvedCis8004Agent | null> {
     if (!/^[1-9A-HJ-NP-Za-km-z]{20,80}$/.test(input.tokenAddress))
+      return null;
+
+    const contract = await tokenContract(input.tokenAddress);
+    const registryMatch = this.options.registryId.match(/(?:^|\/)contract:(\d+)(?:\/(\d+))?$/);
+    if (!registryMatch) throw new Error("The trusted CIS-8004 registry identifier must end in /contract:<index>[/<subindex>].");
+    const trustedIndex = registryMatch[1];
+    const trustedSubindex = registryMatch[2] ?? "0";
+    if (contract.index !== trustedIndex || contract.subindex !== trustedSubindex)
       return null;
 
     const network =
