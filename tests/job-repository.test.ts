@@ -51,11 +51,13 @@ describe("SqlJobRepository", () => {
     store = new Store(":memory:");
     const repository = new SqlJobRepository(store);
     const agreement = createJobAgreement(input);
+    const unrelated = createJobAgreement({ ...input, jobId: "job_repo_no_pending" });
     repository.create(agreement);
+    repository.create(unrelated);
 
     expect(repository.listPendingSubmissions()).toHaveLength(0);
     repository.attachFundingSubmission(agreement.jobId, evidence.transactionHash, "2026-12-04T10:10:00.000Z");
-    expect(repository.listPendingSubmissions()).toMatchObject([{
+    expect(repository.listPendingSubmissions(1)).toMatchObject([{
       agreement: { jobId: agreement.jobId },
       status: "CREATED",
       fundingSubmission: { transactionHash: evidence.transactionHash },
