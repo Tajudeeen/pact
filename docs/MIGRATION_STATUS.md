@@ -1,10 +1,12 @@
 # Pact implementation status
 
+Last reviewed: 4 December 2026
+
 ## Current direction
 
 Pact is trust and conditional-settlement infrastructure for agent work. The first release is deliberately narrow: one buyer, one provider agent, one fixed-price job, native CCD on Concordium testnet, deterministic escrow settlement, and portable evidence.
 
-Pact Access and the earlier Somnia/dreamDEX trading product are historical implementations. Their useful identity, wallet, persistence, and operational components may be reused behind clear boundaries. Their protected-resource and trading workflows are not current product features.
+Pact Access and the earlier Somnia/dreamDEX trading product are historical implementations. Their reusable identity, wallet, persistence, and operational components may remain behind clear boundaries. Their protected-resource and trading workflows are not current product features.
 
 ## Implemented foundations
 
@@ -18,30 +20,44 @@ Pact Access and the earlier Somnia/dreamDEX trading product are historical imple
 - [x] Concordium browser-wallet login and buyer job-agreement workspace.
 - [x] Provider inbox and one-time owner authorization bound to exact job terms.
 - [x] Server-side signature verification against fresh Concordium account credentials, registry re-check, and replay protection.
-- [x] First-pass native-CCD Rust escrow contract.
-- [x] Dedicated escrow workflow for native contract tests and Wasm build.
-- [ ] Confirm PR #20 Concordium entrypoint integration tests and Wasm build pass.
+- [x] Native-CCD Rust escrow contract with funding, delivery, acceptance release, timeout release, undelivered refund, and read-only job view.
+- [x] Concordium entrypoint integration tests covering successful settlement, exact funding, duplicate funding, provider-only delivery, zero digest rejection, timeout release, buyer-only refund, and repeat-settlement rejection.
+- [x] Dedicated escrow workflow builds the schema-embedded Wasm module and runs the entrypoint integration tests.
+- [x] Pact quality workflow passes TypeScript checks, tests, production build, Cloudflare asset generation, and Worker bundling.
 
 ## Remaining release work
 
-- [ ] Reconcile job funding and settlement only from verified contract events and finalized transactions.
-- [ ] Reconcile the job API lifecycle only from verified contract events and finalized transactions.
-- [ ] Deploy the escrow contract to Concordium testnet and publish its address/module reference.
-- [ ] Demonstrate exact funding, provider delivery, buyer acceptance, acceptance-timeout release, and undelivered refund.
-- [ ] Define and verify the provider-signed delivery receipt.
-- [ ] Add portable evidence lookup and independent receipt verification.
-- [ ] Complete browser-to-chain testing with a real Concordium account and active CIS-8004 provider.
-- [ ] Update demo assets and submission claims only after evidence exists.
+- [ ] Deploy the reviewed Wasm artifact to Concordium testnet and publish the module reference and contract address.
+- [ ] Add a typed browser transaction adapter for the deployed contract schema.
+- [ ] Bind the buyer funding transaction to the immutable agreement and freshly re-resolved CIS-8004 provider owner and payout wallet.
+- [ ] Reconcile funding, delivery, acceptance, release, and refund only from verified contract state and finalized transactions.
+- [ ] Add a durable, retry-safe chain observation/indexing path. Database state remains a projection, never the authority for escrow balances or settlement.
+- [ ] Define a provider-signed delivery receipt bound to job ID, terms hash, output digest, provider agent, and delivery timestamp.
+- [ ] Add portable evidence lookup and independent receipt verification against the provider signature and Concordium contract state/events.
+- [ ] Complete browser-to-chain testing with a real Concordium testnet account and an active CIS-8004 provider.
+- [ ] Verify the deployed frontend and API configuration, then update demo assets and submission claims only after evidence exists.
 
-## Product rules
+## Product and security rules
 
-- The contract supports native CCD only in the first release.
-- x402 is payment request/transport infrastructure. It does not provide escrow by itself. Do not route funds directly to the provider and call it escrow.
-- The contract does not verify CIS-8004 or owner signatures. The backend must verify identity and bind the exact agreement before funding.
+- The first release supports native CCD only.
+- x402 is payment request/transport infrastructure. It does not provide escrow by itself. Never route funds directly to a provider and describe that as escrow.
+- The contract does not verify CIS-8004 or owner signatures. The backend must verify identity and bind the exact agreement before a buyer funds it.
+- The provider payout account, amount, job ID, and terms hash must be fixed before funding. No settlement call may accept an arbitrary recipient or amount.
 - Contract state and finalized chain transactions are authoritative for escrow balances and terminal settlement.
 - The owner signature proves account-key control only. It is not a ZK proof or a claim about a human identity attribute.
 - No staking, slashing, dispute arbitration, multi-jury or AI arbitration, multi-chain identity aggregation, public marketplace, or universal trust score in v1.
+- Never expose funded, delivered, released, or refunded as verified UI states from a client claim or database write alone.
+
+## Verification evidence
+
+The following GitHub Actions workflows completed successfully for the PR #22 source commit `bda403569e3a43caed053031ffeb405ebdd79559`, which was merged into `main`:
+
+- Pact quality: https://github.com/Tajudeeen/pact/actions/runs/47311925021
+- Escrow contract: https://github.com/Tajudeeen/pact/actions/runs/47311925198
+- Merged PR: https://github.com/Tajudeeen/pact/pull/22
+
+These checks establish source-level quality, Concordium entrypoint integration test success, and Wasm build success. They do not establish testnet deployment or live browser-to-chain settlement.
 
 ## Historical code
 
-The previous Pact Access resource gateway and Somnia/dreamDEX trading implementation remain in the repository for traceability while their dependencies are assessed. They must not appear in current navigation, user journeys, product claims, or release instructions. Remove them from the active runtime only after the current Pact API and deployment path no longer depend on their shared modules.
+The previous Pact Access resource gateway and Somnia/dreamDEX trading implementation remain in the repository for traceability while dependencies are assessed. They must not appear in current navigation, user journeys, product claims, or release instructions. Remove them from the active runtime only after the current Pact API and deployment path no longer depend on shared modules.
