@@ -13,7 +13,7 @@ import {
   type ConcordiumContractAddress,
   type ConcordiumSubmissionStatus,
 } from "./concordium-chain";
-import type { JobChainEvidence, JobDeliveryReceipt, JobRecord } from "./domain";
+import type { JobChainEvidence, JobDeliveryReceipt } from "./domain";
 
 const TESTNET = "ccd:4221332d34e1694168c2a0c0b3fd0f27" as const;
 
@@ -490,6 +490,8 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       return c.json({ code: "FORBIDDEN", message: "Only the verified provider owner can sign the delivery receipt." }, 403);
     if (!record.fundingEvidence)
       return c.json({ code: "FUNDING_EVIDENCE_MISSING", message: "The job has no verified Concordium funding evidence." }, 409);
+    if (record.deliveryReceipt)
+      return c.json({ code: "DELIVERY_RECEIPT_ALREADY_ATTACHED", message: "A signed delivery receipt is already attached to this job." }, 409);
     if (!deps.auth) return c.json({ code: "SIGNATURE_VERIFICATION_UNAVAILABLE", message: "Concordium account signature verification is not configured." }, 503);
 
     const parsed = z.object({
@@ -591,17 +593,34 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       payload.version !== 1 ||
       payload.network !== "concordium-testnet" ||
       payload.jobId !== record.agreement.jobId ||
+      payload.jobIdHash !== sha256Hex(record.agreement.jobId) ||
       payload.termsHash !== record.agreement.termsHash ||
       payload.buyerAccount !== record.agreement.buyerAccount ||
       payload.providerAgentId !== record.agreement.providerAgentId ||
+      payload.providerAgentHash !== sha256Hex(record.agreement.providerAgentId) ||
       payload.providerOwnerAccount !== record.agreement.providerOwnerAccount ||
       payload.providerWallet !== record.agreement.providerWallet ||
       payload.amountMicroCcd !== record.agreement.amountAtomic ||
       payload.fundingTransactionHash !== record.fundingEvidence?.transactionHash ||
+      payload.deliveryDeadline !== record.agreement.deliveryDeadline ||
+      typeof payload.nonce !== "string" ||
+      typeof payload.issuedAt !== "string" ||
+      typeof payload.expiresAt !== "string" ||
       typeof payload.outputDigest !== "string" ||
       !/^0x[0-9a-f]{64}$/.test(payload.outputDigest) ||
-      typeof payload.outputUri !== "string"
+      typeof payload.outputUri !== "string" ||
+      !Number.isFinite(Date.parse(payload.issuedAt as string)) ||
+      !Number.isFinite(Date.parse(payload.expiresAt as string)) ||
+      Date.parse(payload.expiresAt as string) <= currentTime.getTime()
     ) return c.json({ code: "DELIVERY_CHALLENGE_MISMATCH", message: "The signed delivery challenge no longer matches the immutable job agreement." }, 409);
+    try {
+      const signedUrl = new URL(payload.outputUri as string);
+      if (signedUrl.protocol !== "https:" || signedUrl.username || signedUrl.password) throw new Error("invalid URL");
+    } catch {
+      return c.json({ code: "DELIVERY_CHALLENGE_MISMATCH", message: "The signed delivery URL is invalid." }, 409);
+    }
+    if (record.deliveryReceipt)
+      return c.json({ code: "DELIVERY_RECEIPT_ALREADY_ATTACHED", message: "A signed delivery receipt is already attached to this job." }, 409);
 
     const provider = await deps.registry.resolve({
       tokenAddress: record.agreement.providerAgentId,
@@ -644,6 +663,8 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     const record = repository.get(jobId);
     if (!record || record.status !== "FUNDED" || !record.deliveryReceipt)
       return c.json({ code: "DELIVERY_RECEIPT_REQUIRED", message: "A funded job with a verified provider-signed delivery receipt is required." }, 409);
+    if (record.deliverySubmission)
+      return c.json({ code: "DELIVERY_SUBMISSION_PENDING", message: "This job already has a delivery transaction to verify. Do not submit a second delivery transaction." }, 409);
     if (![record.agreement.providerOwnerAccount, record.agreement.providerWallet].includes(principal.account))
       return c.json({ code: "FORBIDDEN", message: "Only the verified provider owner or registered payout wallet can submit delivery." }, 403);
     if (!deps.escrow?.schemaBase64 || !deps.escrow.contract?.index)
