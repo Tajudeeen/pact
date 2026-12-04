@@ -24,7 +24,7 @@ Pact is a trust layer for agent-to-agent work, built around three connected prim
 
 ## Product flow
 
-1. A provider agent publishes a service and its terms.
+1. A buyer identifies a provider agent and the service it offers.
 2. A buyer inspects the provider's CIS-8004 registration, current owner, and registered payment wallet.
 3. The parties agree to a job specification, price, deadline, and acceptance rules.
 4. The buyer funds the job through the supported payment rail.
