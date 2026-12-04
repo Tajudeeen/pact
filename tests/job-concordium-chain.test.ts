@@ -187,6 +187,36 @@ describe("Concordium escrow funding verification", () => {
     await expect(proxy.genesisHash()).rejects.toThrow(/invalid genesis hash/i);
   });
 
+  it("reads finalized block slot time for contract lifecycle transitions", async () => {
+    const blockHash = "34".repeat(32);
+    const proxy = new ConcordiumWalletProxy(
+      "https://wallet-proxy.testnet.concordium.com",
+      async () => new Response(JSON.stringify({
+        blockHash,
+        blockSlotTime: "2026-12-04T12:30:00.000Z",
+        finalized: true,
+      }), { status: 200 }),
+    );
+    await expect(proxy.blockInfo(blockHash)).resolves.toMatchObject({
+      blockHash,
+      blockSlotTime: "2026-12-04T12:30:00.000Z",
+      finalized: true,
+    });
+  });
+
+  it("rejects a non-finalized block reference", async () => {
+    const blockHash = "34".repeat(32);
+    const proxy = new ConcordiumWalletProxy(
+      "https://wallet-proxy.testnet.concordium.com",
+      async () => new Response(JSON.stringify({
+        blockHash,
+        blockSlotTime: "2026-12-04T12:30:00.000Z",
+        finalized: false,
+      }), { status: 200 }),
+    );
+    await expect(proxy.blockInfo(blockHash)).rejects.toThrow(/not finalized/i);
+  });
+
   it("rejects malformed transaction hashes before querying a proxy", async () => {
     const proxy = new ConcordiumWalletProxy("https://wallet-proxy.testnet.concordium.com", viFetch);
     await expect(proxy.submissionStatus("bad-hash")).rejects.toThrow(/valid Concordium transaction hash/i);
