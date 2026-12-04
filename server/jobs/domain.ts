@@ -75,7 +75,7 @@ export interface JobRecord {
   deliveryEvidence?: JobChainEvidence;
   settlementEvidence?: JobChainEvidence;
   refundEvidence?: JobChainEvidence;
-  ownerAuthorization?:
+  ownerAuthorization?: {
     account: string;
     agentId: string;
     providerWallet: string;
