@@ -5,7 +5,7 @@ Concordium Rust smart contract for fixed-price agent-work escrow.
 ## Current scope
 
 - Buyer funds a job with native CCD. The buyer is taken from the transaction sender.
-- The contract stores the provider payout account, agent commitment, terms hash, exact CCD amount, and deadlines.
+- The contract stores the provider payout account, agent commitment, terms hash, exact CCD amount, and deadlines. The attached native CCD amount must equal the committed `amount_micro_ccd` field.
 - The provider payout account commits a delivery digest before the delivery deadline.
 - Buyer acceptance releases funds atomically.
 - If the buyer does not act before the acceptance window expires, anyone can trigger release to the fixed provider account.
