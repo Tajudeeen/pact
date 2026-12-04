@@ -1,6 +1,14 @@
 export interface ConcordiumBrowserWalletProvider {
   connect(): Promise<string>;
   signMessage(account: string, message: string): Promise<unknown>;
+  sendTransaction?(
+    account: string,
+    type: number,
+    payload: Record<string, unknown>,
+    parameters: Record<string, unknown>,
+    schema: string,
+    schemaVersion?: number,
+  ): Promise<string>;
 }
 
 export type ConcordiumBrowserWalletLoader = () => Promise<{
