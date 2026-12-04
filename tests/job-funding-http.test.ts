@@ -37,6 +37,7 @@ function eventHex(jobId: string, termsHash: string, amount: string) {
     Buffer.from([0]),
     hash(jobId),
     Buffer.from(termsHash.slice(2), "hex"),
+    hash(agentId),
     Buffer.from(decodeAccount(buyer)),
     Buffer.from(decodeAccount(wallet)),
     Buffer.from(decodeAccount(owner)),
