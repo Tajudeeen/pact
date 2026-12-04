@@ -48,6 +48,17 @@ const interpretHealth: Interpret = (result) => {
   };
 };
 
+const interpretJobAuth: Interpret = (result) => ({
+  state: "ready",
+  detail: result.authenticated === true
+    ? "Job API session is authenticated"
+    : "Job API is responding. Sign in with Concordium to access private job records.",
+  evidence: [
+    `authenticated: ${String(result.authenticated === true)}`,
+    `account: ${typeof result.account === "string" ? result.account : "not signed in"}`,
+  ],
+});
+
 const interpretPayments: Interpret = (result) => {
   // Two real shapes exist: deployed placeholder (paymentsEnabled/x402/
   // resourceDelivery) and the configured facilitator source (payments/
