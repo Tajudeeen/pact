@@ -61,8 +61,14 @@ The public landing page and workspace now present the agent-work trust and condi
 - Buyer identity is taken from the authenticated session. Provider owner and payout wallet are resolved from the trusted CIS-8004 registry, and the token address is checked against the configured registry contract tuple.
 - Job API routes are mounted in the main Cloudflare Worker. Registry lookup uses Concordium's hosted Agent Registry MCP service. Account credentials and signatures reuse the existing Worker-compatible gRPC-Web verification implementation.
 
+**Implemented in the current job workflow**
+- Concordium Wallet for Web login with a short-lived challenge verified server-side against fresh account credentials.
+- Buyer creates fixed-price job agreements against an active CIS-8004 provider. Buyer identity comes from the authenticated account, while provider owner and payout wallet come from the trusted registry.
+- Provider owner loads their agent's inbox and signs a one-time message bound to the exact job ID, buyer, agent, payout wallet, network, terms hash, and expiry. The API rechecks registry ownership and rejects replayed challenges.
+- The UI labels agreements as created and explicitly avoids claiming escrow funding or settlement.
+
 **Still required before calling the product complete**
-- Confirm the escrow Wasm build and Concordium entrypoint integration tests pass in PR #20, then deploy `contracts/pact-escrow` to testnet.
+- Confirm the corrected escrow integration tests and Wasm build pass in PR #22, then deploy `contracts/pact-escrow` to testnet.
 - A tested end-to-end funding, delivery, acceptance, timeout release, and refund path driven by finalized Concordium transactions.
 - A verifiable work-receipt format and portable evidence query.
 - End-to-end browser testing with a real Concordium testnet account and a live CIS-8004 agent registered under contract `12802,0`.
