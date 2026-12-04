@@ -4,7 +4,9 @@ import { z } from "zod";
 const isoDate = z.string().refine((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value)), {
   message: "Expected a valid ISO-8601 timestamp.",
 });
-const atomicAmount = z.string().regex(/^[1-9][0-9]{0,77}$/, "Amount must be a positive atomic-unit integer.");
+const atomicAmount = z.string()
+  .regex(/^[1-9][0-9]{0,19}$/, "Amount must be a positive atomic-unit integer.")
+  .refine((value) => value.length < 20 || value <= "18446744073709551615", "Amount exceeds Concordium's u64 microCCD limit.");
 const digest = z.string().regex(/^0x[0-9a-fA-F]{64}$/, "Expected a 32-byte hex digest.");
 
 export const jobAgreementInputSchema = z.object({
