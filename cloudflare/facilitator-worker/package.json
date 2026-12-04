@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "wrangler deploy --dry-run --outdir .out --config wrangler.jsonc",
     "deploy": "wrangler deploy --config wrangler.jsonc",
-    "demo:buyer": "tsx scripts/pact-buyer-agent.ts"
+    "demo:buyer": "tsx scripts/pact-buyer-agent.ts",
+    "test": "node --import tsx --test src/*.test.ts"
   },
   "dependencies": {
     "@concordium/web-sdk": "12.0.2",

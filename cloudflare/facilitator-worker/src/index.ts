@@ -7,6 +7,7 @@ import {
   buildBasicAccountSigner,
 } from "@concordium/web-sdk";
 import { ExactConcordiumScheme } from "@x402/concordium/exact/facilitator";
+import { readFinalizedCcdTransfer, type FinalizedCcdTransfer } from "./finality";
 
 const NETWORK = "ccd:4221332d34e1694168c2a0c0b3fd0f27";
 const MAX_RESOURCE_BYTES = 256 * 1024;
@@ -31,14 +32,6 @@ interface PaymentConfig {
   privateKey: string;
 }
 
-interface FinalizedInfo {
-  txHash: string;
-  status: string;
-  sender: string;
-  recipient?: string;
-  amount?: string;
-  asset?: string;
-}
 
 interface SettlementSigner {
   getAddress(): string;
@@ -46,7 +39,7 @@ interface SettlementSigner {
   getAccountInfo(address: string): Promise<unknown>;
   addSponsorSignature(tx: any): Promise<any>;
   submitTransaction(tx: any): Promise<string>;
-  waitForFinalization(txHash: string, timeoutMs?: number): Promise<FinalizedInfo>;
+  waitForFinalization(txHash: string, timeoutMs?: number): Promise<FinalizedCcdTransfer>;
   getTokenBalance(address: string, tokenId: string): Promise<bigint | undefined>;
   getTokenDecimals(tokenId: string): Promise<number>;
 }
@@ -176,7 +169,7 @@ function createSettlementRuntime(env: Env, requestId: string): {
     async waitForFinalization(
       txHash: string,
       timeoutMs = FINALITY_TIMEOUT_MS,
-    ): Promise<FinalizedInfo> {
+    ): Promise<FinalizedCcdTransfer> {
       const hash = TransactionHash.fromHexString(txHash);
       const deadline = Date.now() + Math.min(timeoutMs, FINALITY_TIMEOUT_MS);
 
@@ -187,18 +180,11 @@ function createSettlementRuntime(env: Env, requestId: string): {
           if (!summary) {
             throw new Error("Finalized Concordium transaction has no outcome summary.");
           }
-          const failed = summary.transactionType === "failed";
-          const transfer = summary.transfer || {};
-          return {
+          return readFinalizedCcdTransfer(
             txHash,
-            status: failed ? "failed" : "finalized",
-            sender: summary.sender?.address || "",
-            recipient: transfer.to?.address,
-            amount: transfer.amount
-              ? CcdAmount.toMicroCcd(transfer.amount).toString()
-              : "0",
-            asset: "CCD",
-          };
+            summary,
+            (amount) => CcdAmount.toMicroCcd(amount as any).toString(),
+          );
         }
         await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
       }
@@ -455,7 +441,7 @@ async function claimDelivery(
 }
 
 async function verifyPaymentMatchesRequest(
-  info: FinalizedInfo,
+  info: FinalizedCcdTransfer,
   record: any,
   config: PaymentConfig,
 ): Promise<boolean> {
@@ -874,11 +860,39 @@ async function handleResource(request: Request, env: Env): Promise<Response> {
       });
     }
 
-    if (settled.payer !== record.payer_account || !settled.transaction) {
+    if (
+      settled.payer !== record.payer_account ||
+      settled.network !== NETWORK ||
+      typeof settled.transaction !== "string" ||
+      !/^[0-9a-f]{64}$/i.test(settled.transaction)
+    ) {
       return json({
         code: "PAYMENT_RESULT_MISMATCH",
-        message: "The finalized payment does not match the registered agent wallet.",
+        message: "The finalized payment does not match the registered agent wallet or Concordium testnet.",
       }, 503);
+    }
+
+    // Re-read the finalized block item at the resource boundary. The official
+    // x402 scheme validates and finalizes the signed payload; Pact independently
+    // checks that the resulting chain item is the exact native CCD transfer
+    // configured for this request before changing the access state to paid.
+    const finalizedInfo = await runtime.signer.waitForFinalization(
+      settled.transaction,
+      FINALITY_TIMEOUT_MS,
+    );
+    if (!await verifyPaymentMatchesRequest(finalizedInfo, record, runtime.config)) {
+      await markBlocked(
+        env,
+        requestId,
+        settled.transaction,
+        finalizedInfo.status === "failed"
+          ? "concordium_transaction_failed"
+          : "concordium_finality_mismatch",
+      );
+      return json({
+        code: "PAYMENT_FINALITY_MISMATCH",
+        message: "The finalized transaction is not the required CCD transfer from the registered agent wallet to the configured seller for the exact price. This request is blocked.",
+      }, 403);
     }
 
     const updated = await markPaid(env, requestId, settled.transaction);
