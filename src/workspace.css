@@ -129,3 +129,8 @@
 .workspace-job-hash code{font:9px/1.6 ui-monospace,monospace;color:#3d5b8f;overflow-wrap:anywhere}
 .workspace-job-events{padding-top:10px;border-top:1px solid #edf0f4;color:#718096;font-size:9px;line-height:1.6}
 @media(max-width:700px){.workspace-job-form-grid{grid-template-columns:1fr}.workspace-job-card-head{display:grid}.workspace-job-card-head .workspace-readonly-pill{justify-self:start}}
+
+.workspace-provider-lookup{max-width:760px;gap:10px}
+.workspace-provider-lookup label{font-size:10px;font-weight:650;color:#424c5b}
+.workspace-provider-lookup .workspace-input-row input{font:11px ui-monospace,monospace}
+.workspace-provider-lookup .workspace-input-row button{min-height:40px}
