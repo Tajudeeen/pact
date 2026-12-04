@@ -1,6 +1,7 @@
 export interface ConcordiumBrowserWalletProvider {
   connect(): Promise<string>;
   signMessage(account: string, message: string): Promise<unknown>;
+  getSelectedChain?(): Promise<string | undefined>;
   sendTransaction?(
     account: string,
     type: number,
