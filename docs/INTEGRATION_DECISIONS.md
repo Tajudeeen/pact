@@ -1,3 +1,5 @@
+> Legacy Pact Access reference: this document describes the previous proof-gated resource gateway and its operational setup. It is retained for code-history context only. The current product is agent-work trust and conditional settlement. See `docs/TRUSTBOND_PRODUCT_SPEC.md`, `docs/ESCROW_DESIGN.md`, and `docs/MIGRATION_STATUS.md` before implementing or making product claims.
+
 # Pact Access integration decisions
 
 This document describes the current Concordium implementation. The previous Somnia/dreamDEX perps runtime is historical and is not used by Pact Access.
