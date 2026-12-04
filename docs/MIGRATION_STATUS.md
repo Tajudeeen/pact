@@ -1,62 +1,44 @@
-# Pact migration status
+# Pact implementation status
 
-## Direction change
+## Current direction
 
-The product is moving from Pact Access, a proof-gated resource gateway, to Pact, trust and conditional-settlement infrastructure for agent work.
+Pact is trust and conditional-settlement infrastructure for agent work. The first release is deliberately narrow: one buyer, one provider agent, one fixed-price job, native CCD on Concordium testnet, deterministic escrow settlement, and portable evidence.
 
-The TrustBond direction has been merged into `main`. Follow-up engineering is tracked on branch `trustbond-job-persistence`.
+Pact Access and the earlier Somnia/dreamDEX trading product are historical implementations. Their useful identity, wallet, persistence, and operational components may be reused behind clear boundaries. Their protected-resource and trading workflows are not current product features.
 
-## Reusable
+## Implemented foundations
 
-- Concordium CIS-8004 registry lookup.
-- Agent Card and metadata validation.
-- Current owner and `agentWallet` binding.
-- One-use owner challenge.
-- Server-side account-signature verification.
-- Cloudflare Worker and Durable Object SQLite infrastructure.
-- x402 facilitator source and buyer-agent example.
+- [x] CIS-8004 registry lookup and Agent Card validation.
+- [x] Current owner and registered `agentWallet` binding resolution.
+- [x] Server-side Concordium account-signature verification.
+- [x] Immutable fixed-price job agreement schema and canonical terms hash.
+- [x] Pure job lifecycle state machine and unit tests.
+- [x] SQL job repository with atomic persistence and expected-state checks.
+- [x] Authenticated job API with buyer/provider-scoped reads.
+- [x] First-pass native-CCD Rust escrow contract.
+- [x] Dedicated escrow workflow for native contract tests and Wasm build.
+- [ ] Confirm PR #20 Concordium entrypoint integration tests and Wasm build pass.
 
-## Must be built
+## Remaining release work
 
-- [x] Pure job agreement schema, canonical terms hashing, and immutable agreement object.
-- [x] Pure job lifecycle state machine with explicit funding, delivery, acceptance, release, auto-release, refundable, and refund transitions.
-- [x] Unit tests for deterministic hashes, invalid terms, transition ordering, deadline enforcement, and non-mutating transitions.
-- [x] SQLite job repository with atomic transactions and expected-state compare-and-set transitions.
-- [x] Existing SQL repository can run on the Cloudflare Durable Object SQLite adapter through `RecordStore`; a separate D1 adapter is not part of this deployment architecture.
-- [ ] Authenticated job lifecycle API and job-bound owner proof.
-- [x] First-pass Concordium Rust escrow contract added with CCD funding, provider-only delivery, buyer acceptance release, acceptance-timeout release, undelivered-job refund, job views, and events. Wasm build and integration tests are still pending.
-- [ ] x402 funding path that deposits into escrow rather than paying the provider directly.
-- Signed delivery receipt format.
-- Portable evidence query and verification.
-- End-to-end tests and a live testnet demo.
+- [ ] Bind fresh owner authorization to the exact job ID and terms hash before funding.
+- [ ] Reconcile the job API lifecycle only from verified contract events and finalized transactions.
+- [ ] Deploy the escrow contract to Concordium testnet and publish its address/module reference.
+- [ ] Demonstrate exact funding, provider delivery, buyer acceptance, acceptance-timeout release, and undelivered refund.
+- [ ] Define and verify the provider-signed delivery receipt.
+- [ ] Add portable evidence lookup and independent receipt verification.
+- [ ] Complete browser-to-chain testing with a real Concordium account and active CIS-8004 provider.
+- [ ] Update demo assets and submission claims only after evidence exists.
 
-## Must not be carried forward as product claims
+## Product rules
 
-- Protected-resource delivery as the core product.
-- "Verified human" or "ZK identity" claims.
-- Live x402 settlement claims while the facilitator is not deployed and configured.
-- Escrow claims before a contract is deployed and tested.
-- Reputation scores without verified receipt inputs.
+- The contract supports native CCD only in the first release.
+- x402 is payment request/transport infrastructure. It does not provide escrow by itself. Do not route funds directly to the provider and call it escrow.
+- The contract does not verify CIS-8004 or owner signatures. The backend must verify identity and bind the exact agreement before funding.
+- Contract state and finalized chain transactions are authoritative for escrow balances and terminal settlement.
+- The owner signature proves account-key control only. It is not a ZK proof or a claim about a human identity attribute.
+- No staking, slashing, dispute arbitration, multi-jury or AI arbitration, multi-chain identity aggregation, public marketplace, or universal trust score in v1.
 
-## Migration order
+## Historical code
 
-1. Reposition public site, README, judge guide, and workspace language.
-2. Keep existing owner verification as the identity adapter.
-3. Define and test the job agreement and state machine. (Pure domain model and unit tests added. Persistence and API remain outstanding.)
-4. Implement and test the escrow contract. (Initial Rust implementation added. Build and contract integration tests are the next gate.)
-5. Connect x402 to the contract funding method.
-6. Add signed receipts and evidence indexing.
-7. Run a full testnet transaction and verify it independently.
-8. Update the demo and submission claims only after evidence exists.
-
-
-## Current engineering checkpoint
-
-The new pure domain module lives at `server/jobs/domain.ts`. It validates the fixed-price agreement, hashes a canonical ordered representation of the terms with SHA-256, freezes the agreement object, and exposes an explicit transition function. The transition function rejects invalid state changes, expired or premature deadline actions, malformed delivery digests, missing transaction references, and out-of-order events.
-
-The domain unit suite lives at `tests/job-domain.test.ts`. SQLite persistence and compare-and-set tests live at `tests/job-repository.test.ts`. Both suites are committed but must pass CI before this milestone is considered verified. This module is not yet connected to persistence, HTTP routes, Concordium owner-proof authorization, or a deployed escrow contract. Transaction references passed to the pure state machine are data inputs, not independently verified chain evidence. Production state changes must be driven by contract-confirmed events.
-
-The shared SQL job repository lives at `server/jobs/repository.ts`. It stores canonical agreement snapshots and lifecycle state, indexes jobs by buyer and provider agent, and serializes transitions inside the existing `RecordStore.atomic` transaction boundary. Updates include the expected current status and terms hash, so stale callers cannot silently overwrite a newer state. The adapter re-computes the agreement hash before insertion. It is not yet wired into HTTP routes. In Cloudflare, the repository can use the existing `DurableSqlDatabase` through the shared `RecordStore` abstraction.
-
-
-The escrow crate is at `contracts/pact-escrow`. It is intentionally limited to native CCD on Concordium testnet. The buyer is derived from the funding transaction sender. The provider payout account, job ID, terms commitment, provider-agent commitment, amount, and deadlines are stored on-chain. The contract does not verify CIS-8004 or owner proof itself. Backend verification must happen before funding, and the terms hash must be bound to the exact agreement in the integration layer.
+The previous Pact Access resource gateway and Somnia/dreamDEX trading implementation remain in the repository for traceability while their dependencies are assessed. They must not appear in current navigation, user journeys, product claims, or release instructions. Remove them from the active runtime only after the current Pact API and deployment path no longer depend on their shared modules.
