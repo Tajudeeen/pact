@@ -36,6 +36,7 @@ type Evidence = {
     transactionHash: string;
     blockHash: string;
     eventHex: string;
+    receiveName: string;
   };
   deliveryReceipt: {
     message: string;
