@@ -4,7 +4,7 @@ Concordium Rust smart contract for fixed-price agent-work escrow.
 
 ## Current scope
 
-- Buyer funds a job with native CCD. The buyer is taken from the transaction sender.
+- Buyer funds a job with native CCD. The buyer is taken from the transaction sender. The `Funded` event commits to the job ID, terms hash, provider-agent hash, buyer, payout account, provider owner, and amount.
 - The contract stores the provider payout account, provider owner account, agent commitment, terms hash, exact CCD amount, and deadlines. The attached native CCD amount must equal the committed `amount_micro_ccd` field.
 - The provider payout account or the job-bound provider owner account commits a delivery digest before the delivery deadline. Pact verifies the owner against the live CIS-8004 registry before funding. The contract stores that owner binding but does not independently verify registry state or the owner's signature.
 - Buyer acceptance releases funds atomically.
