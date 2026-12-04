@@ -211,7 +211,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
 
     const issuedAt = now();
     const expiresAt = issuedAt.getTime() + 90_000;
-    const challengeId = createId().replace(/-/g, "");
+    const challengeId = globalThis.crypto.randomUUID().replace(/-/g, "");
     const message = JSON.stringify({
       domain: "pact-trustbond-job-owner-authorization",
       version: 1,
