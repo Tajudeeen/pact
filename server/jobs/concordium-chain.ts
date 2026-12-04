@@ -272,10 +272,12 @@ function finalizedUpdate(
 function decodeDeliveredEvent(eventHex: string) {
   const bytes = hexBytes(eventHex);
   if (!bytes || bytes.length !== 1 + 32 + 32 + 8 || bytes[0] !== 1) return null;
+  const deliveredAt = BigInt(readU64LittleEndian(bytes, 65));
+  if (deliveredAt > BigInt(Number.MAX_SAFE_INTEGER)) return null;
   return {
     jobIdHash: bytesHex(bytes.slice(1, 33)),
     outputDigest: bytesHex(bytes.slice(33, 65)),
-    deliveredAtMs: Number(readU64LittleEndian(bytes, 65)),
+    deliveredAtMs: Number(deliveredAt),
   };
 }
 
