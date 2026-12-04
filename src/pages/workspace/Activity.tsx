@@ -279,37 +279,11 @@ export function ActivityPage() {
       if (!escrowConfigured) throw new Error("The Concordium escrow contract is not configured on this deployment yet.");
       if (!session.account || session.account !== job.agreement.buyerAccount)
         throw new Error("Connect the buyer account that created this agreement before funding.");
-      const wallet = window.concordium;
-      if (!wallet?.sendTransaction) throw new Error("This Concordium Wallet version does not support smart-contract transactions.");
-      if (!wallet.getSelectedChain) throw new Error("This Concordium Wallet version cannot confirm the selected network.");
-      const selectedGenesisHash = await wallet.getSelectedChain();
-      if (!selectedGenesisHash || !escrowGenesisHash || selectedGenesisHash.toLowerCase() !== escrowGenesisHash)
-        throw new Error("Switch Concordium Wallet to the Pact Concordium testnet before funding this job.");
-      const prepared = await request<{
-        contract: { index: string; subindex: string };
-        schemaBase64: string;
-        amountMicroCcd: string;
-        parameters: Record<string, unknown>;
-      }>(`/jobs/${encodeURIComponent(job.agreement.jobId)}/funding/prepare`, { method: "POST" });
-      const transactionHash = await wallet.sendTransaction(
-        session.account,
-        2,
-        {
-          amount: { "@type": "ccd_ccd_amount", value: prepared.amountMicroCcd },
-          address: {
-            "@type": "ccd_contract_address",
-            value: { index: prepared.contract.index, subindex: prepared.contract.subindex },
-          },
-          receiveName: { "@type": "ccd_receive_name", value: "pact_escrow.fund" },
-          maxContractExecutionEnergy: { "@type": "ccd_energy", value: "50000" },
-        },
-        {
-          ...prepared.parameters,
-          amount_micro_ccd: BigInt(prepared.amountMicroCcd),
-        },
-        prepared.schemaBase64,
-        1,
+      const prepared = await request<PreparedEscrowCall>(
+        `/jobs/${encodeURIComponent(job.agreement.jobId)}/funding/prepare`,
+        { method: "POST" },
       );
+      const transactionHash = await sendEscrowUpdate(session.account, prepared, escrowGenesisHash);
       await confirmFunding(job, transactionHash);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The escrow funding transaction could not be submitted.");
