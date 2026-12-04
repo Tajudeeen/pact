@@ -1,0 +1,313 @@
+#![no_std]
+
+use concordium_std::*;
+
+const MAX_ACCEPTANCE_WINDOW_MS: u64 = 7 * 24 * 60 * 60 * 1000;
+
+#[derive(Serialize, SchemaType)]
+pub struct FundParams {
+    pub job_id: [u8; 32],
+    pub terms_hash: [u8; 32],
+    pub provider_agent_hash: [u8; 32],
+    pub provider: AccountAddress,
+    pub funding_deadline_ms: u64,
+    pub delivery_deadline_ms: u64,
+    pub acceptance_window_ms: u64,
+}
+
+#[derive(Serialize, SchemaType)]
+pub struct JobParams {
+    pub job_id: [u8; 32],
+}
+
+#[derive(Serialize, SchemaType)]
+pub struct DeliverParams {
+    pub job_id: [u8; 32],
+    pub output_digest: [u8; 32],
+}
+
+#[derive(Serialize, SchemaType, Clone, Copy, PartialEq, Eq)]
+pub enum JobStatus {
+    Funded,
+    Delivered,
+    Released,
+    Refunded,
+}
+
+#[derive(Serialize, Clone, Copy)]
+pub struct Job {
+    pub buyer: AccountAddress,
+    pub provider: AccountAddress,
+    pub amount: Amount,
+    pub terms_hash: [u8; 32],
+    pub provider_agent_hash: [u8; 32],
+    pub funding_deadline_ms: u64,
+    pub delivery_deadline_ms: u64,
+    pub acceptance_window_ms: u64,
+    pub delivered_at_ms: u64,
+    pub output_digest: [u8; 32],
+    pub status: JobStatus,
+}
+
+#[derive(Serial, DeserialWithState)]
+#[concordium(state_parameter = S)]
+pub struct State<S = StateApi> {
+    jobs: StateMap<[u8; 32], Job, S>,
+}
+
+#[derive(Serial, Reject)]
+pub enum ContractError {
+    JobAlreadyExists,
+    JobNotFound,
+    InvalidAmount,
+    InvalidDeadlines,
+    FundingDeadlinePassed,
+    NotBuyer,
+    NotProvider,
+    InvalidStatus,
+    DeliveryDeadlinePassed,
+    AcceptanceWindowStillOpen,
+    AcceptanceWindowTooLong,
+    RefundNotAvailable,
+}
+
+#[derive(Serialize, SchemaType)]
+pub enum EscrowEvent {
+    Funded {
+        job_id: [u8; 32],
+        terms_hash: [u8; 32],
+        buyer: AccountAddress,
+        provider: AccountAddress,
+        amount: Amount,
+    },
+    Delivered {
+        job_id: [u8; 32],
+        output_digest: [u8; 32],
+        delivered_at_ms: u64,
+    },
+    Released {
+        job_id: [u8; 32],
+        provider: AccountAddress,
+        amount: Amount,
+        automatic: bool,
+    },
+    Refunded {
+        job_id: [u8; 32],
+        buyer: AccountAddress,
+        amount: Amount,
+    },
+}
+
+#[init(contract = "pact_escrow")]
+fn init(_ctx: &InitContext, state_builder: &mut StateBuilder) -> InitResult<State> {
+    Ok(State {
+        jobs: state_builder.new_map(),
+    })
+}
+
+/// Buyer funds one immutable job agreement with the exact attached CCD amount.
+/// The contract derives the buyer from the transaction sender.
+#[receive(
+    contract = "pact_escrow",
+    name = "fund",
+    parameter = "FundParams",
+    payable,
+    mutable
+)]
+fn fund(
+    ctx: &ReceiveContext,
+    host: &mut Host<State>,
+) -> Result<(), ContractError> {
+    let params: FundParams = ctx.parameter_cursor().get()?;
+    let now = ctx.metadata().slot_time().timestamp_millis();
+
+    ensure!(ctx.amount() > Amount::zero(), ContractError::InvalidAmount);
+    ensure!(host.state().jobs.get(&params.job_id).is_none(), ContractError::JobAlreadyExists);
+    ensure!(now <= params.funding_deadline_ms, ContractError::FundingDeadlinePassed);
+    ensure!(params.funding_deadline_ms < params.delivery_deadline_ms, ContractError::InvalidDeadlines);
+    ensure!(
+        params.acceptance_window_ms >= 60_000
+            && params.acceptance_window_ms <= MAX_ACCEPTANCE_WINDOW_MS,
+        ContractError::AcceptanceWindowTooLong
+    );
+
+    let job = Job {
+        buyer: ctx.sender().get_account().ok_or(ContractError::NotBuyer)?,
+        provider: params.provider,
+        amount: ctx.amount(),
+        terms_hash: params.terms_hash,
+        provider_agent_hash: params.provider_agent_hash,
+        funding_deadline_ms: params.funding_deadline_ms,
+        delivery_deadline_ms: params.delivery_deadline_ms,
+        acceptance_window_ms: params.acceptance_window_ms,
+        delivered_at_ms: 0,
+        output_digest: [0u8; 32],
+        status: JobStatus::Funded,
+    };
+    host.state_mut().jobs.insert(params.job_id, job);
+
+    let mut logger = Logger::init();
+    logger.log(&EscrowEvent::Funded {
+        job_id: params.job_id,
+        terms_hash: params.terms_hash,
+        buyer: job.buyer,
+        provider: job.provider,
+        amount: job.amount,
+    })?;
+    Ok(())
+}
+
+/// Only the provider payout account can commit a delivery digest.
+#[receive(
+    contract = "pact_escrow",
+    name = "deliver",
+    parameter = "DeliverParams",
+    mutable
+)]
+fn deliver(
+    ctx: &ReceiveContext,
+    host: &mut Host<State>,
+) -> Result<(), ContractError> {
+    let params: DeliverParams = ctx.parameter_cursor().get()?;
+    let now = ctx.metadata().slot_time().timestamp_millis();
+    let mut job = *host.state().jobs.get(&params.job_id).ok_or(ContractError::JobNotFound)?;
+
+    ensure!(job.status == JobStatus::Funded, ContractError::InvalidStatus);
+    ensure!(ctx.sender().matches_account(&job.provider), ContractError::NotProvider);
+    ensure!(now <= job.delivery_deadline_ms, ContractError::DeliveryDeadlinePassed);
+
+    job.status = JobStatus::Delivered;
+    job.delivered_at_ms = now;
+    job.output_digest = params.output_digest;
+    host.state_mut().jobs.insert(params.job_id, job);
+
+    let mut logger = Logger::init();
+    logger.log(&EscrowEvent::Delivered {
+        job_id: params.job_id,
+        output_digest: params.output_digest,
+        delivered_at_ms: now,
+    })?;
+    Ok(())
+}
+
+/// Buyer acceptance and payout are one atomic transaction.
+#[receive(
+    contract = "pact_escrow",
+    name = "accept",
+    parameter = "JobParams",
+    mutable
+)]
+fn accept(
+    ctx: &ReceiveContext,
+    host: &mut Host<State>,
+) -> Result<(), ContractError> {
+    let params: JobParams = ctx.parameter_cursor().get()?;
+    let job = *host.state().jobs.get(&params.job_id).ok_or(ContractError::JobNotFound)?;
+    let now = ctx.metadata().slot_time().timestamp_millis();
+
+    ensure!(job.status == JobStatus::Delivered, ContractError::InvalidStatus);
+    ensure!(ctx.sender().matches_account(&job.buyer), ContractError::NotBuyer);
+    let acceptance_deadline = job.delivered_at_ms.saturating_add(job.acceptance_window_ms);
+    ensure!(now <= acceptance_deadline, ContractError::AcceptanceWindowStillOpen);
+
+    host.invoke_transfer(&job.provider, job.amount)?;
+    let mut settled = job;
+    settled.status = JobStatus::Released;
+    host.state_mut().jobs.insert(params.job_id, settled);
+
+    let mut logger = Logger::init();
+    logger.log(&EscrowEvent::Released {
+        job_id: params.job_id,
+        provider: job.provider,
+        amount: job.amount,
+        automatic: false,
+    })?;
+    Ok(())
+}
+
+/// Anyone may trigger release after the buyer's acceptance window expires.
+/// The payout recipient and amount are fixed in the funded job record.
+#[receive(
+    contract = "pact_escrow",
+    name = "auto_release",
+    parameter = "JobParams",
+    mutable
+)]
+fn auto_release(
+    ctx: &ReceiveContext,
+    host: &mut Host<State>,
+) -> Result<(), ContractError> {
+    let params: JobParams = ctx.parameter_cursor().get()?;
+    let job = *host.state().jobs.get(&params.job_id).ok_or(ContractError::JobNotFound)?;
+    let now = ctx.metadata().slot_time().timestamp_millis();
+
+    ensure!(job.status == JobStatus::Delivered, ContractError::InvalidStatus);
+    let acceptance_deadline = job.delivered_at_ms.saturating_add(job.acceptance_window_ms);
+    ensure!(now > acceptance_deadline, ContractError::AcceptanceWindowStillOpen);
+
+    host.invoke_transfer(&job.provider, job.amount)?;
+    let mut settled = job;
+    settled.status = JobStatus::Released;
+    host.state_mut().jobs.insert(params.job_id, settled);
+
+    let mut logger = Logger::init();
+    logger.log(&EscrowEvent::Released {
+        job_id: params.job_id,
+        provider: job.provider,
+        amount: job.amount,
+        automatic: true,
+    })?;
+    Ok(())
+}
+
+/// Buyer may recover funds only when the provider did not deliver by deadline.
+#[receive(
+    contract = "pact_escrow",
+    name = "refund_undelivered",
+    parameter = "JobParams",
+    mutable
+)]
+fn refund_undelivered(
+    ctx: &ReceiveContext,
+    host: &mut Host<State>,
+) -> Result<(), ContractError> {
+    let params: JobParams = ctx.parameter_cursor().get()?;
+    let job = *host.state().jobs.get(&params.job_id).ok_or(ContractError::JobNotFound)?;
+    let now = ctx.metadata().slot_time().timestamp_millis();
+
+    ensure!(job.status == JobStatus::Funded, ContractError::InvalidStatus);
+    ensure!(ctx.sender().matches_account(&job.buyer), ContractError::NotBuyer);
+    ensure!(now > job.delivery_deadline_ms, ContractError::RefundNotAvailable);
+
+    host.invoke_transfer(&job.buyer, job.amount)?;
+    let mut settled = job;
+    settled.status = JobStatus::Refunded;
+    host.state_mut().jobs.insert(params.job_id, settled);
+
+    let mut logger = Logger::init();
+    logger.log(&EscrowEvent::Refunded {
+        job_id: params.job_id,
+        buyer: job.buyer,
+        amount: job.amount,
+    })?;
+    Ok(())
+}
+
+#[derive(Serialize, SchemaType)]
+pub struct ViewParams {
+    pub job_id: [u8; 32],
+}
+
+#[receive(
+    contract = "pact_escrow",
+    name = "view",
+    parameter = "ViewParams",
+    return_value = "Option<Job>"
+)]
+fn view(
+    ctx: &ReceiveContext,
+    host: &Host<State>,
+) -> ReceiveResult<Option<Job>> {
+    let params: ViewParams = ctx.parameter_cursor().get()?;
+    Ok(host.state().jobs.get(&params.job_id).map(|job| *job))
+}
