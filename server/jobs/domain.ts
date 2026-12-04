@@ -50,6 +50,15 @@ export interface JobEvent {
   reference?: string;
 }
 
+export interface JobChainEvidence {
+  transactionHash: string;
+  blockHash: string;
+  contract: { index: string; subindex: string };
+  receiveName: string;
+  eventHex: string;
+  verifiedAt: string;
+}
+
 export interface JobRecord {
   agreement: JobAgreement;
   status: JobStatus;
@@ -61,7 +70,12 @@ export interface JobRecord {
   refundedAt?: string;
   deliveryDigest?: `0x${string}`;
   events: JobEvent[];
-  ownerAuthorization?: {
+  fundingSubmission?: { transactionHash: string; submittedAt: string };
+  fundingEvidence?: JobChainEvidence;
+  deliveryEvidence?: JobChainEvidence;
+  settlementEvidence?: JobChainEvidence;
+  refundEvidence?: JobChainEvidence;
+  ownerAuthorization?:
     account: string;
     agentId: string;
     providerWallet: string;
