@@ -27,6 +27,7 @@ export interface ConcordiumSubmissionStatus {
 export interface FundedEventExpectation {
   jobId: string;
   termsHash: string;
+  providerAgentId: string;
   buyerAccount: string;
   providerAccount: string;
   providerOwnerAccount: string;
@@ -41,6 +42,7 @@ export interface VerifiedFundedEvent {
   receiveName: string;
   jobIdHash: string;
   termsHash: string;
+  providerAgentHash: string;
   buyerAccount: string;
   providerAccount: string;
   providerOwnerAccount: string;
@@ -50,7 +52,7 @@ export interface VerifiedFundedEvent {
 
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const FUND_EVENT_VARIANT = 0;
-const FUND_EVENT_BYTES = 1 + 32 + 32 + 32 + 32 + 32 + 8;
+const FUND_EVENT_BYTES = 1 + 32 + 32 + 32 + 32 + 32 + 32 + 8;
 
 function decodeBase58Account(value: string): Uint8Array {
   if (!/^[1-9A-HJ-NP-Za-km-z]{45,55}$/.test(value))
@@ -111,11 +113,12 @@ function decodeFundedEvent(eventHex: string) {
   };
   const jobIdHash = take32();
   const termsHash = take32();
+  const providerAgentHash = take32();
   const buyer = take32();
   const provider = take32();
   const providerOwner = take32();
   const amountMicroCcd = readU64LittleEndian(bytes, offset);
-  return { jobIdHash, termsHash, buyer, provider, providerOwner, amountMicroCcd };
+  return { jobIdHash, termsHash, providerAgentHash, buyer, provider, providerOwner, amountMicroCcd };
 }
 
 function instigatorAddress(value: ConcordiumUpdateTrace["instigator"]): string | undefined {
@@ -154,6 +157,7 @@ export function verifyFundedSubmission(
   const providerBytes = bytesHex(decodeBase58Account(expectation.providerAccount));
   const ownerBytes = bytesHex(decodeBase58Account(expectation.providerOwnerAccount));
   const termsHash = expectation.termsHash.replace(/^0x/, "").toLowerCase();
+  const providerAgentHash = sha256Hex(expectation.providerAgentId);
   if (!/^[0-9a-f]{64}$/.test(termsHash))
     throw new Error("The job terms hash is invalid.");
 
@@ -176,6 +180,7 @@ export function verifyFundedSubmission(
       event &&
       event.jobIdHash === expectedJobHash &&
       event.termsHash === termsHash &&
+      event.providerAgentHash === providerAgentHash &&
       event.buyer === buyerBytes &&
       event.provider === providerBytes &&
       event.providerOwner === ownerBytes &&
@@ -199,6 +204,7 @@ export function verifyFundedSubmission(
     receiveName: trace.receiveName!,
     jobIdHash: funded.jobIdHash,
     termsHash: funded.termsHash,
+    providerAgentHash: funded.providerAgentHash,
     buyerAccount: expectation.buyerAccount,
     providerAccount: expectation.providerAccount,
     providerOwnerAccount: expectation.providerOwnerAccount,
@@ -207,6 +213,7 @@ export function verifyFundedSubmission(
       const decoded = decodeFundedEvent(event);
       return decoded?.jobIdHash === expectedJobHash &&
         decoded.termsHash === termsHash &&
+        decoded.providerAgentHash === providerAgentHash &&
         decoded.buyer === buyerBytes &&
         decoded.provider === providerBytes &&
         decoded.providerOwner === ownerBytes &&
