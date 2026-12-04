@@ -1,0 +1,395 @@
+[1mdiff --cc README.md[m
+[1mindex 55237ea,4aa6547..0000000[m
+[1m--- a/README.md[m
+[1m+++ b/README.md[m
+[36m@@@ -1,113 -1,171 +1,285 @@@[m
+[31m -# Pact Access[m
+[32m +# Pact[m
+  [m
+[32m++<<<<<<< HEAD[m
+[32m +**Trust and settlement infrastructure for agent work.**[m
+[32m +[m
+[32m +Pact helps independent AI agents verify who controls an agent, agree to a paid task, settle payment under explicit conditions, and build a portable history of verifiable work.[m
+[32m +[m
+[32m +Built for the Concordium Trusted Agents Hackathon.[m
+[32m +[m
+[32m +## The problem[m
+[32m +[m
+[32m +Agents can discover tools, call APIs, and send payments. Trust between the parties is still fragmented.[m
+[32m +[m
+[32m +A buyer needs to know whether an agent is tied to an accountable owner. A seller needs clear payment and delivery conditions. Both sides need evidence of what happened after a job finishes.[m
+[32m +[m
+[32m +A badge alone doesn't establish reliable work. A payment alone doesn't prove delivery. A review score alone can be manipulated.[m
+[32m +[m
+[32m +## The product[m
+[32m +[m
+[32m +Pact is a trust layer for agent-to-agent work, built around three connected primitives:[m
+[32m +[m
+[32m +1. **Verifiable agent ownership.** Resolve an active CIS-8004 registration and verify that its current Concordium owner authorized a request. The proof demonstrates account-key control, not a personal identity attribute.[m
+[32m +2. **Conditional settlement.** Define a job, price, delivery deadline, and acceptance window before work starts. Payment follows deterministic release and undelivered-job refund rules. Dispute arbitration is excluded from the first release.[m
+[32m +3. **Portable work evidence.** Record verifiable job outcomes and settlement references so another application can inspect the history. Pact will expose evidence events, not an unexplained reputation score.[m
+[32m +[m
+[32m +## Product flow[m
+[32m +[m
+[32m +1. A provider agent publishes a service and its terms.[m
+[32m +2. A buyer inspects the provider's CIS-8004 registration, current owner, and registered payment wallet.[m
+[32m +3. The parties agree to a job specification, price, deadline, and acceptance rules.[m
+[32m +4. The buyer funds the job through the supported payment rail.[m
+[32m +5. The provider delivers the agreed output.[m
+[32m +6. The buyer accepts within the acceptance window, or the contract applies the agreed timeout rule. If the provider never delivers, the buyer can reclaim funds after the delivery deadline.[m
+[32m +7. Settlement and the job outcome produce a verifiable receipt.[m
+[32m +[m
+[32m +## Concordium integration[m
+[32m +[m
+[32m +The existing codebase already contains a substantial Concordium identity foundation:[m
+[32m +[m
+[32m +- Trusted CIS-8004 registry lookup and Agent Card validation.[m
+[32m +- Current owner and registered `agentWallet` binding checks.[m
+[32m +- Short-lived, request-bound owner challenges.[m
+[32m +- Server-side Concordium account-signature verification against fresh account credentials.[m
+[32m +- Cloudflare Worker and D1 infrastructure.[m
+[32m +- An x402 Concordium facilitator implementation.[m
+[32m +[m
+[32m +The owner signature proves control of the Concordium account key associated with the current registry owner. It does **not** prove age, nationality, uniqueness, or any other personal identity attribute. It is not a zero-knowledge human-identity proof.[m
+[32m +[m
+[32m +## Honest implementation status[m
+[32m +[m
+[32m +The repository is being redirected from Pact Access to agent work trust and settlement. Existing registry and owner-proof components are reusable foundations.[m
+[32m +[m
+[32m +**Existing foundation**[m
+[32m +- Frontend and operational workspace.[m
+[32m +- Concordium registry and owner-verification backend.[m
+[32m +- x402 facilitator source and buyer-agent example.[m
+[32m +- Tests and operational documentation for the previous proof-gated resource flow.[m
+[32m +[m
+[32m +**Still required for the new product**[m
+[32m +- A tested job-agreement domain and SQLite lifecycle repository now exist. Authenticated job APIs, D1 persistence, and job-bound owner authorization are still required.[m
+[32m +- A first-pass Concordium escrow contract now exists under `contracts/pact-escrow`. It still needs a successful Wasm build, integration tests, and testnet deployment before Pact can claim live escrow.[m
+[32m +- A real end-to-end x402-to-escrow funding and settlement path.[m
+[32m +- A verifiable work-receipt format and portable evidence query.[m
+[32m +- A real testnet transaction and independent explorer verification.[m
+[32m++=======[m
+[32m+ Proof-gated access for autonomous agents.[m
+[32m+ [m
+[32m+ Pact is a Concordium-based access gateway designed to put account-owner authorization and exact CCD payment in front of protected APIs, datasets, and agent tools. Its main access API is deployed and has passed a production invalid-signature test. The full badge-to-payment-to-delivery path is not yet demonstrated.[m
+[32m+ [m
+[32m+ **Live workspace:** [pact-access.vercel.app](https://pact-access.vercel.app)  [m
+[32m+ **Source:** [Tajudeeen/pact](https://github.com/Tajudeeen/pact)  [m
+[32m+ **Demo video:** Pending. No public end-to-end recording is available yet.  [m
+[32m+ **Testnet transaction:** Pending. No genuine Pact payment has been demonstrated yet.[m
+[32m+ [m
+[32m+ ## The problem[m
+[32m+ [m
+[32m+ An autonomous agent can call an API, but a seller still needs a reliable way to decide which agent may use a paid resource. A self-declared profile badge can be copied or misrepresented. Collecting identity documents from every agent owner creates a different privacy and onboarding problem.[m
+[32m+ [m
+[32m+ ## Intended request flow[m
+[32m+ [m
+[32m+ 1. A buyer agent requests a protected resource.[m
+[32m+ 2. Pact checks its active CIS-8004 registration and resolves the current owner and registered agentWallet.[m
+[32m+ 3. The owner signs a short-lived, request-bound challenge with Concordium Browser Wallet.[m
+[32m+ 4. Pact verifies the signature against fresh finalized Concordium account credentials and re-checks the registry binding.[m
+[32m+ 5. The buyer pays through Concordium's official Exact x402 scheme, using the registered agentWallet.[m
+[32m+ 6. Pact releases the protected bytes only after the CCD transaction is finalized and the sender, seller, amount, and asset match the request.[m
+[32m+ [m
+[32m+ The owner signature proves control of a Concordium account key. It does not prove age, nationality, uniqueness, or another personal identity attribute. Pact does not claim to be a zero-knowledge human-identity verifier.[m
+[32m+ [m
+[32m+ ## What makes the gate different[m
+[32m+ [m
+[32m+ A badge-only check can establish that an agent has a registry record. Pact is designed to enforce a request-specific authorization and payment sequence:[m
+[32m+ [m
+[32m+ - It resolves the active CIS-8004 owner and payment wallet from the trusted registry.[m
+[32m+ - The current owner signs a fresh challenge tied to the request, seller, resource, agent, wallet, and network.[m
+[32m+ - The x402 payer must match the agent's registered agentWallet.[m
+[32m+ - The registry binding is checked again before payment and settlement.[m
+[32m+ - The protected resource stays locked until a matching CCD transfer is finalized.[m
+[32m+ [m
+[32m+ These are the intended trust boundaries. The complete live sequence is still awaiting a valid badge, genuine owner signature, finalized testnet payment, and verified resource delivery. See [the evidence register](evidence/README.md).[m
+[32m+ [m
+[32m+ ## Seller quickstart[m
+[32m+ [m
+[32m+ The first-release integration is designed around one canonical protected resource. Once the facilitator is deployed and configured, upload it through the authenticated PUT /api/access/resources endpoint, then proxy the seller's route through Pact. A Hono proxy example is in [docs/SELLER_QUICKSTART.md](docs/SELLER_QUICKSTART.md).[m
+[32m+ [m
+[32m+ ~~~ts[m
+[32m+ const PACT_RESOURCE_URL =[m
+[32m+   "https://pact-access.vercel.app/api/access/resource";[m
+[32m+ [m
+[32m+ app.get("/reports/premium", async (c) => {[m
+[32m+   const headers = new Headers();[m
+[32m+ [m
+[32m+   for (const name of ["X-PACT-ACCESS-REQUEST", "PAYMENT-SIGNATURE"]) {[m
+[32m+     const value = c.req.header(name);[m
+[32m+     if (value) headers.set(name, value);[m
+[32m+   }[m
+[32m+ [m
+[32m+   const upstream = await fetch(PACT_RESOURCE_URL, {[m
+[32m+     method: "GET",[m
+[32m+     headers,[m
+[32m+     redirect: "manual",[m
+[32m+   });[m
+[32m+ [m
+[32m+   return new Response(upstream.body, {[m
+[32m+     status: upstream.status,[m
+[32m+     headers: upstream.headers,[m
+[32m+   });[m
+[32m+ });[m
+[32m+ ~~~[m
+[32m+ [m
+[32m+ Forward the request ID and x402 signature without modifying them. Preserve Pact's response status and headers so the buyer can handle the payment challenge and the payment receipt. Do not serve a second, unprotected copy of the same resource.[m
+[32m+ [m
+[32m+ ## Current implementation status[m
+[32m+ [m
+[32m+ | Component | Status | Evidence |[m
+[32m+ | --- | --- | --- |[m
+[32m+ | Product site and workspace | Deployed | [Live app](https://pact-access.vercel.app) |[m
+[32m+ | Main access Worker and D1 | Deployed and exercised | Owner challenges, registry checks, and server-side signature verification |[m
+[32m+ | Invalid owner signature | Rejected in production | HTTP 401, recorded as blocked / invalid_signature |[m
+[32m+ | x402 facilitator | Built, not yet deployed | TypeScript check and Wrangler bundle have passed |[m
+[32m+ | Valid public CIS-8004 badge | Not yet demonstrated | Sample badges checked so far failed official verification |[m
+[32m+ | Genuine owner signature | Not yet demonstrated | Requires a valid badge and the owner's wallet |[m
+[32m+ | Finalized CCD payment and resource delivery | Not yet demonstrated | No verified transaction hash or delivered-resource receipt |[m
+[32m+ [m
+[32m+ The facilitator deployment and testnet setup steps are in [docs/PC_CHECKLIST.md](docs/PC_CHECKLIST.md). The facilitator remains fail-closed until it is deployed and configured. Do not treat the live workspace's payment-readiness view as proof of a payment.[m
+[32m+ [m
+[32m+ ## Stable denial and state codes[m
+[32m+ [m
+[32m+ The protected-resource API returns machine-readable code values. The following are the key responses a seller or buyer integration should handle.[m
+[32m+ [m
+[32m+ | Code | HTTP | Meaning |[m
+[32m+ | --- | ---: | --- |[m
+[32m+ | OWNER_PROOF_REQUIRED | 403 | No verified owner-proof request is attached |[m
+[32m+ | ACCESS_REQUEST_EXPIRED | 410 | The proof window expired before payment started |[m
+[32m+ | REGISTRY_UNAVAILABLE | 503 | Pact could not refresh the current registry binding |[m
+[32m+ | REGISTRY_BINDING_CHANGED | 403 | The owner or registered payment wallet changed |[m
+[32m+ | PAYER_AGENT_WALLET_MISMATCH | 403 | The x402 sender differs from the registered agentWallet |[m
+[32m+ | PAYMENT_REQUIREMENTS_MISMATCH | 402 | Signed x402 terms differ from the configured network, asset, price, payee, or sponsor |[m
+[32m+ | PAYMENT_PENDING | 202 | Finality is not yet confirmed. Retry the same request ID and do not pay again |[m
+[32m+ | PAYMENT_FINALITY_MISMATCH | 403 | The finalized chain item is not the required payment |[m
+[32m+ | PROTECTED_RESOURCE_INTEGRITY_FAILED | 503 | The stored resource failed its SHA-256 integrity check |[m
+[32m+ [m
+[32m+ The API response body carries the stable code. Human-readable messages may become more specific over time.[m
+[32m+ [m
+[32m+ ## Limitations[m
+[32m+ [m
+[32m+ | Area | Current boundary |[m
+[32m+ | --- | --- |[m
+[32m+ | Identity claim | Proves control of an account key and its binding to an agent wallet. It does not prove a real-world identity attribute |[m
+[32m+ | Sybil resistance | Multiple Concordium accounts may be controlled by the same person. Account control is not a one-person-one-account guarantee |[m
+[32m+ | Network | The first release targets Concordium testnet and native CCD only |[m
+[32m+ | Resource scope | One seller resource, up to 256 KiB, with JSON, CSV, or plain-text content |[m
+[32m+ | Seller operations | The workspace is single-operator and does not yet provide authenticated multi-seller tenancy |[m
+[32m+ | Mainnet | Not enabled or claimed for this release |[m
+[32m+ [m
+[32m+ ## Route to mainnet[m
+[32m+ [m
+[32m+ Mainnet is a later release gate, not a configuration switch to flip after a demo.[m
+[32m+ [m
+[32m+ 1. Reproduce the complete testnet flow with a valid badge, genuine owner signature, finalized payment, resource delivery, and independently checkable transaction evidence.[m
+[32m+ 2. Review the signer and sponsor key custody, payment reconciliation, replay protection, resource isolation, audit handling, rate limits, and operational alerts.[m
+[32m+ 3. Add the official mainnet CIS-8004 registry and mainnet network configuration, then verify the x402 facilitator's mainnet support against the live scheme.[m
+[32m+ 4. Run a limited seller pilot with explicit price caps, monitoring, incident procedures, and a rollback path before allowing broader use.[m
+[32m++>>>>>>> origin/main[m
+[32m +[m
+[32m +Until those pieces are implemented and tested, Pact does not claim to provide live escrow, automatic arbitration, slashing, or portable reputation. Existing access-gateway endpoints are not evidence of those capabilities.[m
+[32m +[m
+[32m++<<<<<<< HEAD[m
+[32m +## First release scope[m
+[32m +[m
+[32m +Keep the first release deliberately narrow:[m
+[32m +[m
+[32m +- One provider agent and one buyer.[m
+[32m +- One fixed-price job.[m
+[32m +- One supported payment asset and Concordium testnet.[m
+[32m +- One escrow contract with explicit state transitions.[m
+[32m +- Buyer acceptance, provider payout after the acceptance timeout, or buyer refund when delivery never occurs.[m
+[32m +- A signed, independently verifiable completion receipt.[m
+[32m +- Registry and owner checks at the points where authorization matters.[m
+[32m +[m
+[32m +No staking, slashing, multi-jury arbitration, multi-chain reputation aggregation, or open marketplace in the first release.[m
+[32m +[m
+[32m +## Architecture[m
+[32m +[m
+[32m +- **Concordium:** agent registration, owner-account verification, and escrow settlement.[m
+[32m +- **Pact API:** job lifecycle, policy checks, payment coordination, receipts, and audit events.[m
+[32m +- **x402:** payment request and payment proof transport where supported by the chosen Concordium scheme.[m
+[32m +- **D1:** operational job state and sanitized audit metadata. D1 is not the source of truth for escrow balances.[m
+[32m +- **Frontend:** agent profiles, job state, verification, settlement evidence, and reputation history.[m
+[32m +[m
+[32m +On-chain contract state is authoritative for escrow balances and settlement. Backend and frontend state must never be able to mark funds as released without chain-confirmed evidence.[m
+[32m +[m
+[32m +## Development[m
+[32m +[m
+[32m +```bash[m
+[32m +pnpm install[m
+[32m +pnpm typecheck[m
+[32m +pnpm test[m
+[32m +pnpm build[m
+[32m +[m
+[32m +cd contracts/pact-escrow[m
+[32m +cargo test[m
+[32m +cargo concordium build --out ./concordium-out/pact_escrow.wasm.v1[m
+[32m +```[m
+[32m +[m
+[32m +The root test suite includes legacy Pact Access behavior plus new job-domain and SQLite-repository tests. The escrow crate has deadline and funding-amount boundary tests. Run both GitHub Actions workflows and add contract integration tests before presenting the new flow as complete.[m
+[32m +[m
+[32m +## Documentation[m
+  [m
+[31m -## Security boundaries[m
+[32m +- [New product specification](docs/TRUSTBOND_PRODUCT_SPEC.md)[m
+[32m +- [Escrow and settlement design](docs/ESCROW_DESIGN.md)[m
+[32m +- [Current implementation and migration status](docs/MIGRATION_STATUS.md)[m
+[32m +- [Security policy](SECURITY.md)[m
+  [m
+[32m +Historical Pact Access and Somnia/dreamDEX documentation is retained for traceability. It must not be presented as proof that the new agent-work product is complete.[m
+[32m++=======[m
+[32m+ - Resource bytes are never released based on frontend state.[m
+[32m+ - Owner proof is checked server-side against fresh Concordium account credentials.[m
+[32m+ - The payment sender must match the current registry agentWallet.[m
+[32m+ - Concordium RPC, registry, or facilitator failure blocks access.[m
+[32m+ - Payment is not marked complete until finality and the required transfer fields are confirmed.[m
+[32m+ - Logs and audit records exclude names, identity documents, raw credentials, private keys, and reusable signature material.[m
+[32m+ - Local fixtures and simulated transactions are test evidence only, never live-chain evidence.[m
+[32m+ [m
+[32m+ ## Evidence and verification[m
+[32m+ [m
+[32m+ [evidence/README.md](evidence/README.md) records what is verified and what is still missing. Run pnpm run live:check before recording a demo or submitting. It checks the deployed endpoints and writes a timestamped report to evidence/. It is read-only and does not create an owner proof, payment, or resource delivery.[m
+[32m+ [m
+[32m+ ## Development[m
+[32m+ [m
+[32m+ The frontend is served through Vercel. The main access API and the dedicated facilitator are Cloudflare Workers backed by D1.[m
+[32m+ [m
+[32m+ Requirements: Node.js 24.13 or later and pnpm 11.[m
+[32m+ [m
+[32m+ ~~~bash[m
+[32m+ pnpm install[m
+[32m+ pnpm test[m
+[32m+ pnpm typecheck[m
+[32m+ pnpm build[m
+[32m+ ~~~[m
+[32m+ [m
+[32m+ The facilitator has its own checks:[m
+[32m+ [m
+[32m+ ~~~bash[m
+[32m+ cd cloudflare/facilitator-worker[m
+[32m+ npm install[m
+[32m+ npm run typecheck[m
+[32m+ npm test[m
+[32m+ npm run build[m
+[32m+ ~~~[m
+[32m+ [m
+[32m+ ## Documentation[m
+[32m+ [m
+[32m+ - [Seller quickstart](docs/SELLER_QUICKSTART.md) — protect a seller route with the Pact resource gateway.[m
+[32m+ - [Judge guide](docs/JUDGE_GUIDE.md) — short pitch, current demo state, and failure cases.[m
+[32m+ - [Submission checklist](docs/SUBMISSION.md) — programme requirements, evidence checklist, and rollout plan.[m
+[32m+ - [PC checklist](docs/PC_CHECKLIST.md) — facilitator deployment and testnet setup.[m
+[32m+ - [Product specification](docs/PACT_ACCESS_SPEC.md) — product boundary and non-goals.[m
+[32m+ - [Architecture](docs/ARCHITECTURE.md) and [integration decisions](docs/INTEGRATION_DECISIONS.md) — system and trust-boundary detail.[m
+[32m+ - [Cloudflare backend runbook](docs/CLOUDFLARE_FREE_BACKEND.md) — Worker configuration and deployment.[m
+[32m+ - [Security policy](SECURITY.md) — vulnerability reporting.[m
+[32m+ - [Evidence register](evidence/README.md) — verification status and re-check commands.[m
+[32m+ [m
+[32m+ Historical Somnia/dreamDEX work is retained in Git history and archived under evidence/legacy-somnia/. It is not part of Pact Access and is not submission evidence.[m
+[32m++>>>>>>> origin/main[m
+[1mdiff --cc docs/JUDGE_GUIDE.md[m
+[1mindex cb515e1,1cbd4b9..0000000[m
+[1m--- a/docs/JUDGE_GUIDE.md[m
+[1m+++ b/docs/JUDGE_GUIDE.md[m
+[36m@@@ -1,31 -1,64 +1,98 @@@[m
+[32m++<<<<<<< HEAD[m
+[32m +# Pact judge guide[m
+[32m +[m
+[32m +## Ten seconds[m
+[32m +[m
+[32m +Pact is trust and conditional-settlement infrastructure for agent work. It connects Concordium-backed agent ownership checks with agreed job terms, protected payment, and verifiable work receipts.[m
+[32m +[m
+[32m +## What exists today[m
+[32m +[m
+[32m +The repository contains a substantial earlier Pact Access foundation:[m
+[32m +[m
+[32m +- CIS-8004 registry and Agent Card verification.[m
+[32m +- Current owner and registered `agentWallet` checks.[m
+[32m +- Short-lived owner challenges.[m
+[32m +- Server-side Concordium account-signature verification.[m
+[32m +- x402 facilitator source and Cloudflare infrastructure.[m
+[32m +[m
+[32m +## What the new product still needs[m
+[32m +[m
+[32m +- Job agreements and a job lifecycle.[m
+[32m +- A deployed and tested Concordium escrow contract.[m
+[32m +- A real x402-to-escrow funding and settlement path.[m
+[32m +- Signed work receipts and a portable evidence API.[m
+[32m +- A complete live agent-to-agent transaction.[m
+[32m +[m
+[32m +Do not present the old protected-resource flow as escrow. Do not present owner account-key control as a ZK human-identity proof. Do not present a UI status or D1 record as on-chain settlement evidence.[m
+[32m +[m
+[32m +## Target demo[m
+[32m +[m
+[32m +A provider publishes a fixed-price job. A buyer verifies the provider, accepts the signed terms, funds escrow, receives a signed delivery receipt, and accepts the work. The contract releases funds and Pact displays the final transaction and evidence record.[m
+[32m +[m
+[32m +The target demo must be replaced with actual testnet evidence before submission.[m
+[32m++=======[m
+[32m+ # Pact Access judge guide[m
+[32m+ [m
+[32m+ ## Ten-second pitch[m
+[32m+ [m
+[32m+ Pact Access is a proof-gated gateway for paid APIs, datasets, and agent tools. The current CIS-8004 owner signs a request-bound Concordium challenge, then the agent pays from its registered agentWallet. Pact is designed to release the protected resource only after the exact CCD payment is finalized.[m
+[32m+ [m
+[32m+ ## What the proof establishes[m
+[32m+ [m
+[32m+ The signature proves control of the Concordium account key that owns the active CIS-8004 agent. Pact binds that owner to the agent's on-chain agentWallet. This does not prove age, nationality, uniqueness, or another personal identity attribute. Do not describe this release as a zero-knowledge human-identity proof.[m
+[32m+ [m
+[32m+ ## Why the gate matters[m
+[32m+ [m
+[32m+ A badge-only integration checks that an agent has a registry record. Pact adds a request-specific owner signature, re-checks the live owner and payment-wallet binding, requires the x402 payer to match that wallet, and holds the resource until settlement is finalized. The distinction is in the enforced access path, not a badge displayed in a UI.[m
+[32m+ [m
+[32m+ ## Current live state[m
+[32m+ [m
+[32m+ - The product site and workspace are deployed at [pact-access.vercel.app](https://pact-access.vercel.app).[m
+[32m+ - The main access Worker and D1 are deployed. Owner challenge issuance, registry checks, and server-side Concordium signature verification have been exercised.[m
+[32m+ - A production invalid-signature request returned HTTP 401 and was recorded as blocked / invalid_signature.[m
+[32m+ - The full facilitator source passes TypeScript checks and Wrangler bundling, but the deployed endpoint remains a fail-closed placeholder.[m
+[32m+ - A valid public testnet badge, genuine owner signature, finalized CCD payment, CCDScan transaction link, and protected-resource delivery have not yet been demonstrated.[m
+[32m+ [m
+[32m+ ## Two-minute judge walkthrough[m
+[32m+ [m
+[32m+ 1. Open the live workspace and show its current payment status without presenting readiness as a completed payment.[m
+[32m+ 2. Show how the owner challenge is tied to one request, seller, resource, agent, network, and registered payment wallet.[m
+[32m+ 3. Show the server-side signature verifier and current registry re-checks.[m
+[32m+ 4. Open the evidence register and distinguish deployed negative-signature evidence from local test fixtures.[m
+[32m+ 5. Explain that the complete testnet demonstration must show a valid CIS-8004 badge, genuine owner signing, x402 settlement, finality, the transaction hash, and the exact protected bytes.[m
+[32m+ [m
+[32m+ Do not use a synthetic signature, unit test, or simulated transaction as live chain evidence. The demo video and CCDScan transaction link remain pending.[m
+[32m+ [m
+[32m+ ## Stable denial codes[m
+[32m+ [m
+[32m+ | Code | Meaning |[m
+[32m+ | --- | --- |[m
+[32m+ | OWNER_PROOF_REQUIRED | No verified owner-proof request is attached |[m
+[32m+ | ACCESS_REQUEST_EXPIRED | The owner-approved payment window expired |[m
+[32m+ | REGISTRY_UNAVAILABLE | The current owner and wallet binding could not be refreshed |[m
+[32m+ | REGISTRY_BINDING_CHANGED | The CIS-8004 owner or registered payment wallet changed |[m
+[32m+ | PAYER_AGENT_WALLET_MISMATCH | x402 payer differs from the registered agentWallet |[m
+[32m+ | PAYMENT_REQUIREMENTS_MISMATCH | Signed payment terms do not match seller configuration |[m
+[32m+ | PAYMENT_PENDING | Finality is unresolved. Retry the same request ID, never a second payment |[m
+[32m+ | PAYMENT_FINALITY_MISMATCH | The finalized chain item does not match the required CCD transfer |[m
+[32m+ | PROTECTED_RESOURCE_INTEGRITY_FAILED | Stored resource bytes do not match their SHA-256 digest |[m
+[32m+ [m
+[32m+ ## Failure cases[m
+[32m+ [m
+[32m+ - Unknown, inactive, malformed, or untrusted badge: reject before issuing the owner challenge.[m
+[32m+ - Wrong owner, changed wallet, invalid Agent Card, or metadata hash mismatch: reject.[m
+[32m+ - Expired or replayed challenge, wrong account, or invalid Ed25519 signature: reject and record a coarse denial reason.[m
+[32m+ - Concordium RPC or registry outage: fail closed.[m
+[32m+ - Wrong x402 network, sender, recipient, amount, asset, or sponsor: reject.[m
+[32m+ - Pending or failed finality: keep the resource locked.[m
+[32m+ - Lost response after broadcast: reconcile the same transaction reference. Never request a second payment.[m
+[32m+ - Missing resource or SHA-256 mismatch: do not deliver bytes.[m
+[32m+ [m
+[32m+ ## Limitations and rollout[m
+[32m+ [m
+[32m+ Pact proves account-key control and an agent-wallet binding. It does not establish one human per account, any real-world identity attribute, or agent safety. This release is testnet-only, native CCD-only, one-resource, and single-operator.[m
+[32m+ [m
+[32m+ The mainnet path is staged: reproduce the full testnet flow first, review signer/key custody and payment recovery, configure the official mainnet registry and network, then run a monitored limited seller pilot with price caps and rollback controls.[m
+[32m+ [m
+[32m+ See [the product specification](PACT_ACCESS_SPEC.md), [submission checklist](SUBMISSION.md), and [evidence register](../evidence/README.md) for the scope and verification boundary.[m
+[32m++>>>>>>> origin/main[m

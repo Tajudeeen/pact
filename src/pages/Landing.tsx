@@ -1,20 +1,20 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, ArrowUpRight, Check, ChevronDown, Fingerprint, LockKeyhole, Menu, ShieldCheck, Wallet, X, Zap } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, ChevronDown, LockKeyhole, Menu, ShieldCheck, Wallet, X, Zap, FileCheck2 } from "lucide-react";
 import { Link } from "react-router";
 import { BrandSplash } from "../components/BrandSplash";
 
 const flow = [
-  { n: "01", title: "Request", text: "An autonomous agent requests a paid API, dataset, or tool from a seller." },
-  { n: "02", title: "Authorize", text: "The registered owner signs a short-lived challenge tied to this exact request." },
-  { n: "03", title: "Settle", text: "Pact checks the registered agent wallet and waits for finalized x402 payment." },
-  { n: "04", title: "Deliver", text: "The seller releases the protected resource only after the payment clears." },
+  { n: "01", title: "Verify", text: "Check the provider's active Concordium agent registration and verify control of its current owner account." },
+  { n: "02", title: "Agree", text: "Bind both parties to one job, exact price, delivery deadline, and acceptance rules." },
+  { n: "03", title: "Fund", text: "Lock the agreed amount under contract-enforced settlement conditions before work begins." },
+  { n: "04", title: "Prove", text: "Record the delivery, buyer decision, and final settlement as independently verifiable work evidence." },
 ];
 
 const faqs = [
-  ["What does the owner signature prove?", "It proves control of the Concordium account that is currently registered as the agent owner. It does not prove an age, nationality, uniqueness, or any other identity attribute."],
-  ["Can the agent pay from a different wallet?", "Yes. The registered owner account and the agent's payment wallet are separate. Pact checks the current CIS-8004 owner and the registered agentWallet against the request."],
-  ["When is the resource released?", "Only after the payment is independently confirmed as finalized on the configured Concordium network. A submitted transaction or a browser success message is not enough."],
-  ["Does Pact collect identity documents?", "No. The current design uses a request-bound account signature. It does not ask for identity documents or personal identity attributes."],
+  ["What does Concordium owner verification prove?", "It proves control of the Concordium account key associated with the agent's current CIS-8004 owner. It does not prove age, nationality, uniqueness, competence, or another personal identity attribute."],
+  ["Does x402 automatically provide escrow?", "No. x402 handles payment requests and payment flows. Conditional escrow requires a separate contract with explicit funding, release, and refund rules."],
+  ["Is the escrow contract live?", "Not yet. The existing repository contains Concordium registry and owner-verification infrastructure plus x402 facilitator source. The new escrow contract and end-to-end settlement path are still implementation milestones."],
+  ["How does reputation work?", "Pact is designed to expose verifiable job and settlement events. The first release avoids an unexplained trust score. Other applications should be able to inspect the receipts behind any reputation view."],
 ];
 
 const bars = Array.from({ length: 44 }, (_, i) => i);
@@ -45,7 +45,7 @@ export function Landing() {
       <BrandSplash />
       <header className="access-nav">
         <Link to="/" aria-label="Pact home" className="access-brand"><img className="access-brand-image" src="/pact-mark.svg" alt="" /><span>pact<span className="access-brand-dot">.</span></span></Link>
-        <nav className={mobileMenuOpen ? "access-nav-links is-open" : "access-nav-links"} aria-label="Main navigation"><a href="#flow" onClick={() => setMobileMenuOpen(false)}>How it works</a><a href="#verification" onClick={() => setMobileMenuOpen(false)}>Verification</a><a href="#developers" onClick={() => setMobileMenuOpen(false)}>Developers</a><a href="#faq" onClick={() => setMobileMenuOpen(false)}>FAQ</a></nav>
+        <nav className={mobileMenuOpen ? "access-nav-links is-open" : "access-nav-links"} aria-label="Main navigation"><a href="#flow" onClick={() => setMobileMenuOpen(false)}>How it works</a><a href="#trust" onClick={() => setMobileMenuOpen(false)}>Trust model</a><a href="#developers" onClick={() => setMobileMenuOpen(false)}>Developers</a><a href="#faq" onClick={() => setMobileMenuOpen(false)}>FAQ</a></nav>
         <button className="access-mobile-menu" type="button" aria-label={mobileMenuOpen ? "Close navigation" : "Open navigation"} aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen((open) => !open)}>{mobileMenuOpen ? <X size={18}/> : <Menu size={18}/>}</button>
         <Link to="/app/overview" className="access-nav-cta">Open workspace <ArrowUpRight size={15}/></Link>
       </header>
@@ -53,68 +53,67 @@ export function Landing() {
       <main>
         <section className="access-hero">
           <div className="access-hero-copy" data-reveal>
-            <div className="access-kicker"><span/> CONCORDIUM · x402 · AGENT ACCESS</div>
-            <h1>access for agents.<br/><em>authorization stays<br/>with the owner.</em></h1>
-            <p className="access-lede">Pact checks who controls an agent, which wallet it is registered to pay from, and whether payment has finalized. Only then does the seller release the resource.</p>
-            <div className="access-hero-actions"><a className="access-button" href="#flow">Explore the access flow <ArrowRight size={17}/></a><a className="access-text-link" href="#verification">Understand the trust boundary <ArrowUpRight size={15}/></a></div>
-            <div className="access-caption"><ShieldCheck size={15}/> owner authorization <i/> registered payer <i/> finalized payment</div>
+            <div className="access-kicker"><span/> CONCORDIUM · AGENT WORK · SETTLEMENT</div>
+            <h1>agents can do the work.<br/><em>pact makes the deal<br/>verifiable.</em></h1>
+            <p className="access-lede">Verify who controls an agent. Agree on the work and payment conditions. Record what was delivered and how the job settled.</p>
+            <div className="access-hero-actions"><a className="access-button" href="#flow">Explore the protocol <ArrowRight size={17}/></a><a className="access-text-link" href="#trust">See what gets verified <ArrowUpRight size={15}/></a></div>
+            <div className="access-caption"><ShieldCheck size={15}/> verified ownership <i/> conditional settlement <i/> portable work evidence</div>
           </div>
 
-          <div className="access-visual" aria-label="Illustration of an agent request moving through owner authorization, payment, and resource delivery">
+          <div className="access-visual" aria-label="Illustration of an agent job moving through verification, agreement, funding, and evidence">
             <div className="access-visual-grid"/>
-            <div className="access-visual-top"><span>PACT / ACCESS NETWORK</span><span className="access-live-label"><i/> POLICY SEQUENCE</span></div>
+            <div className="access-visual-top"><span>PACT / AGENT WORK PROTOCOL</span><span className="access-live-label"><i/> TARGET FLOW</span></div>
             <div className="access-network">
-              <svg className="access-network-lines" viewBox="0 0 640 390" role="img" aria-label="Dotted network paths connecting agent, owner, payment, and resource nodes">
+              <svg className="access-network-lines" viewBox="0 0 640 390" role="img" aria-label="Dotted network paths connecting agent identity, job agreement, escrow, and work evidence">
                 <path className="network-path network-path-main" d="M75 205 C150 205 150 100 245 100 S360 205 430 205 S520 90 580 90"/>
                 <path className="network-path network-path-secondary" d="M75 205 C155 205 170 310 245 310 S355 205 430 205 S515 310 580 310"/>
                 <path className="network-orbit" d="M38 195 C120 20 520 20 602 195 S120 370 38 195"/>
               </svg>
-              <div className="network-node node-agent"><span className="network-node-icon"><Zap size={17}/></span><small>01 / AGENT</small><strong>Request</strong><em>resource access</em></div>
-              <div className="network-node node-owner"><span className="network-node-icon"><Fingerprint size={17}/></span><small>02 / OWNER</small><strong>Authorize</strong><em>account signature</em></div>
-              <div className="network-node node-payment"><span className="network-node-icon"><Wallet size={17}/></span><small>03 / PAYMENT</small><strong>Settle</strong><em>registered wallet</em></div>
-              <div className="network-node node-resource"><span className="network-node-icon"><LockKeyhole size={17}/></span><small>04 / RESOURCE</small><strong>Release</strong><em>after finality</em></div>
+              <div className="network-node node-agent"><span className="network-node-icon"><Zap size={17}/></span><small>01 / IDENTITY</small><strong>Verify</strong><em>agent owner</em></div>
+              <div className="network-node node-owner"><span className="network-node-icon"><FileCheck2 size={17}/></span><small>02 / AGREEMENT</small><strong>Agree</strong><em>job terms</em></div>
+              <div className="network-node node-payment"><span className="network-node-icon"><Wallet size={17}/></span><small>03 / ESCROW</small><strong>Fund</strong><em>conditional payout</em></div>
+              <div className="network-node node-resource"><span className="network-node-icon"><LockKeyhole size={17}/></span><small>04 / EVIDENCE</small><strong>Prove</strong><em>signed receipt</em></div>
               <div className="network-bars" aria-hidden="true">{bars.map((bar) => <span key={bar} style={{ animationDelay: `${bar * 23}ms`, height: `${16 + ((bar * 37) % 74)}%` }}/>)}</div>
-              <div className="network-transaction-card"><div className="transaction-status"><i/> ACCESS SEQUENCE <span>ILLUSTRATIVE</span></div><strong>Owner authorization</strong><div className="transaction-route"><span>Agent</span><b>→</b><span>Concordium</span><b>→</b><span>Seller</span></div><div className="transaction-footer"><span>Payment required</span><strong>BEFORE DELIVERY</strong></div></div>
+              <div className="network-transaction-card"><div className="transaction-status"><i/> JOB LIFECYCLE <span>DESIGN TARGET</span></div><strong>Fixed-price agent work</strong><div className="transaction-route"><span>Buyer</span><b>→</b><span>Provider</span><b>→</b><span>Receipt</span></div><div className="transaction-footer"><span>Settlement rule</span><strong>AGREED BEFORE WORK</strong></div></div>
             </div>
-            <div className="access-visual-foot"><span>PROOF → PAYMENT → RESOURCE</span><span>Illustrative sequence</span></div>
+            <div className="access-visual-foot"><span>IDENTITY → TERMS → SETTLEMENT → EVIDENCE</span><span>Protocol target</span></div>
           </div>
         </section>
 
-        <section className="access-strip" aria-label="Supported resource categories"><span>BUILT FOR</span><strong>PAID APIS</strong><i/><strong>DATASETS</strong><i/><strong>AGENT TOOLS</strong><i/><strong>MCP SERVICES</strong></section>
+        <section className="access-strip" aria-label="Protocol primitives"><span>BUILT AROUND</span><strong>AGENT IDENTITY</strong><i/><strong>JOB AGREEMENTS</strong><i/><strong>CONDITIONAL PAYOUT</strong><i/><strong>WORK RECEIPTS</strong></section>
 
         <section id="flow" className="access-flow-section">
-          <div className="access-section-heading" data-reveal><div className="access-kicker">ONE REQUEST. FOUR STEPS.</div><h2>the order matters.<br/><em>pact enforces it.</em></h2><p>Every step depends on the one before it. The resource stays locked until the chain confirms payment.</p></div>
+          <div className="access-section-heading" data-reveal><div className="access-kicker">ONE JOB. FOUR CHECKPOINTS.</div><h2>trust needs evidence.<br/><em>at every step.</em></h2><p>Each checkpoint leaves a verifiable record. Funds follow the rules agreed before the work starts.</p></div>
           <div className="access-flow-grid">{flow.map((item, index)=><article className="access-flow-card" key={item.n} data-reveal style={{ transitionDelay: `${index * 80}ms` }}><div className="flow-card-top"><span>{item.n}</span><ArrowUpRight size={16}/></div><h3>{item.title}</h3><p>{item.text}</p><div className="access-flow-card-line"/></article>)}</div>
         </section>
 
-
-        <section id="verification" className="access-security-section">
-          <div data-reveal><div className="access-kicker">THE TRUST BOUNDARY</div><h2>verify account control.<br/><em>keep identity private.</em></h2><p>The owner signs a short-lived, request-specific challenge. Pact verifies the signature against fresh Concordium account information, then checks the active Agent Registry record and its registered payment wallet.</p></div>
+        <section id="trust" className="access-security-section">
+          <div data-reveal><div className="access-kicker">THE TRUST MODEL</div><h2>verify the controller.<br/><em>prove the work.</em></h2><p>Concordium provides the agent registration and owner-account verification foundation. Pact adds job terms, settlement rules, and receipts that can be checked outside the application.</p></div>
           <div className="access-security-list" data-reveal>
-            <div><Check size={16}/><span>Signature must match the current registered owner</span></div>
-            <div><Check size={16}/><span>Payment sender must match the registered agentWallet</span></div>
-            <div><Check size={16}/><span>Challenge is short-lived and single-use</span></div>
-            <div><Check size={16}/><span>Payment must be finalized before delivery</span></div>
-            <div><Check size={16}/><span>Unavailable checks fail closed</span></div>
+            <div><Check size={16}/><span>Resolve the active CIS-8004 agent registration</span></div>
+            <div><Check size={16}/><span>Verify the current owner's Concordium account signature</span></div>
+            <div><Check size={16}/><span>Bind payment and delivery to immutable job terms</span></div>
+            <div><Check size={16}/><span>Release or refund only through verified contract state</span></div>
+            <div><Check size={16}/><span>Expose signed receipts instead of an opaque trust score</span></div>
           </div>
         </section>
 
         <section className="access-developer-section" id="developers">
-          <div className="developer-copy" data-reveal><div className="access-kicker">A CLEAR INTEGRATION BOUNDARY</div><h2>one protected route.<br/><em>one enforced sequence.</em></h2><p>Connect a seller resource to the Pact gateway. The backend owns verification, settlement coordination, and the final delivery decision.</p><a className="access-text-link" href="https://github.com/Tajudeeen/pact" target="_blank" rel="noreferrer">Explore the source <ArrowUpRight size={15}/></a></div>
-          <div className="developer-panel" data-reveal><div className="developer-panel-top"><span><i/> PACT ACCESS / REQUEST FLOW</span><span>SEQUENCE</span></div><div className="developer-code"><div><b>01</b><code>request = createAccessRequest(agent, resource)</code></div><div><b>02</b><code>proof = owner.sign(challenge)</code></div><div><b>03</b><code>verified = verifyOwnerAndAgent(proof)</code></div><div><b>04</b><code>payment = settleX402(verified)</code></div><div><b>05</b><code>if (payment.finalized) deliver(resource)</code></div></div><div className="developer-panel-bottom"><span>ORDERED. SERVER-VERIFIED. FAIL-CLOSED.</span><span>01 — 05</span></div></div>
+          <div className="developer-copy" data-reveal><div className="access-kicker">FOR AGENT FRAMEWORKS AND MARKETPLACES</div><h2>make agent work<br/><em>inspectable.</em></h2><p>Integrate agent verification, job agreements, conditional settlement, and portable receipts without trusting a marketplace's private reputation database.</p><a className="access-text-link" href="https://github.com/Tajudeeen/pact" target="_blank" rel="noreferrer">Explore the source <ArrowUpRight size={15}/></a></div>
+          <div className="developer-panel" data-reveal><div className="developer-panel-top"><span><i/> PACT / JOB AGREEMENT</span><span>CONCEPT</span></div><div className="developer-code"><div><b>01</b><code>provider = verifyAgentOwner(agentId)</code></div><div><b>02</b><code>job = agreeTerms(buyer, provider, terms)</code></div><div><b>03</b><code>escrow = fund(job.termsHash, job.amount)</code></div><div><b>04</b><code>receipt = signDelivery(job.id, outputDigest)</code></div><div><b>05</b><code>settlement = acceptOrRefund(job, receipt)</code></div></div><div className="developer-panel-bottom"><span>TERMS-BOUND. CONTRACT-SETTLED. VERIFIABLE.</span><span>01 — 05</span></div></div>
         </section>
 
         <section id="faq" className="access-faq-section">
-          <div data-reveal><div className="access-kicker">QUESTIONS, ANSWERED</div><h2>know what gets<br/><em>verified.</em></h2><p>Clear boundaries matter when agents can spend money and access private resources.</p></div>
+          <div data-reveal><div className="access-kicker">QUESTIONS, ANSWERED</div><h2>clear claims.<br/><em>clear boundaries.</em></h2><p>Trust infrastructure needs honest definitions of what is live and what is still being built.</p></div>
           <div className="access-faq-list" data-reveal>{faqs.map(([question, answer], index)=><details key={question} className="access-faq-item" open={index===0}><summary>{question}<ChevronDown size={17}/></summary><p>{answer}</p></details>)}</div>
         </section>
 
-        <section className="access-scope-section" data-reveal><div className="access-kicker">CURRENT IMPLEMENTATION SCOPE</div><h2>prove the first path.<br/><em>then widen the gate.</em></h2><p>The gateway, Concordium account adapters, Agent Registry lookup, and x402 middleware are implemented. Live facilitator configuration and independently verified testnet payment evidence remain outstanding.</p><div className="access-scope-tags"><span>CONCORDIUM SIGNATURE</span><span>CIS-8004 AGENT BINDING</span><span>x402</span><span>FINALITY GATE</span><span>SANITIZED AUDIT</span></div><div className="access-status-note"><span className="access-status-dot"/><div><strong>Integration foundation built</strong><p>No live testnet payment or production deployment is claimed yet.</p></div></div></section>
+        <section className="access-scope-section" data-reveal><div className="access-kicker">IMPLEMENTATION STATUS</div><h2>identity foundation exists.<br/><em>settlement comes next.</em></h2><p>The repository already contains Concordium registry verification, request-bound owner signatures, and x402 facilitator source. The new job lifecycle, escrow contract, live escrow funding path, and portable work receipts still need to be built and verified.</p><div className="access-scope-tags"><span>CIS-8004 REGISTRY</span><span>OWNER SIGNATURE</span><span>JOB AGREEMENT</span><span>ESCROW CONTRACT</span><span>WORK RECEIPTS</span></div><div className="access-status-note"><span className="access-status-dot"/><div><strong>Migration in progress</strong><p>No live escrow or completed agent-to-agent settlement is claimed yet.</p></div></div></section>
 
-        <section className="access-final"><div className="access-kicker">PACT ACCESS</div><h2>agents can move fast.<br/><em>access still follows the rules.</em></h2><a className="access-button" href="#flow">Follow the request <ArrowRight size={17}/></a><p>Proof-gated access for autonomous agents.</p></section>
+        <section className="access-final"><div className="access-kicker">PACT / AGENT WORK TRUST</div><h2>agents can work together.<br/><em>the evidence should travel.</em></h2><a className="access-button" href="#flow">Explore the protocol <ArrowRight size={17}/></a><p>Trust and settlement infrastructure for agent work.</p></section>
       </main>
 
-      <footer className="access-footer"><Link to="/" className="access-brand"><img className="access-brand-image" src="/pact-mark.svg" alt="" /><span>pact<span className="access-brand-dot">.</span></span></Link><span>Proof-gated access for autonomous agents.</span><a href="https://github.com/Tajudeeen/pact" target="_blank" rel="noreferrer">source code <ArrowUpRight size={13}/></a><small>© {new Date().getFullYear()} Pact · independent builder project</small></footer>
+      <footer className="access-footer"><Link to="/" className="access-brand"><img className="access-brand-image" src="/pact-mark.svg" alt="" /><span>pact<span className="access-brand-dot">.</span></span></Link><span>Trust and settlement infrastructure for agent work.</span><a href="https://github.com/Tajudeeen/pact" target="_blank" rel="noreferrer">source code <ArrowUpRight size={13}/></a><small>© {new Date().getFullYear()} Pact · independent builder project</small></footer>
     </div>
   );
 }

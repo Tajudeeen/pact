@@ -1,3 +1,5 @@
+> Archived runbook: this checklist is for the previous Pact Access protected-resource flow. It is not the deployment plan for agent-work escrow. Follow `docs/MIGRATION_STATUS.md` and `docs/ESCROW_DESIGN.md` for the current product. Do not configure or enable old payment/resource routes as a substitute for escrow.
+
 # Pact Access PC checklist
 
 This is the current setup guide for the Concordium Trusted Agents build. The previous Somnia/dreamDEX instructions are historical and are no longer part of the active release path.

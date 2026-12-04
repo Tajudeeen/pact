@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Check, Copy, Fingerprint, LoaderCircle, LockKeyhole, ShieldCheck } from "lucide-react";
+import { ArrowRight, Check, Fingerprint, LoaderCircle, LockKeyhole, ShieldCheck } from "lucide-react";
 import { accessApi, AccessApiError } from "../access/api";
 import { createConcordiumOwnerProof } from "../access/concordium-wallet";
 
@@ -25,7 +25,6 @@ export function OwnerProofConsole() {
   const [proof, setProof] = useState<SignedProof | null>(null);
   const [busy, setBusy] = useState<"challenge" | "sign" | null>(null);
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
 
   useEffect(() => {
@@ -111,30 +110,12 @@ export function OwnerProofConsole() {
     }
   };
 
-  const copyHandoff = async () => {
-    if (!challenge || !proof || accessExpired) return;
-    const handoff = JSON.stringify({
-      method: "GET",
-      url: "/api/access/resource",
-      headers: {
-        "x-pact-access-request": challenge.requestId,
-      },
-    }, null, 2);
-    try {
-      await navigator.clipboard.writeText(handoff);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      setError("Clipboard access failed. Copy the verified request ID into your buyer-agent configuration.");
-    }
-  };
-
   return (
     <section className="access-console" id="owner-proof">
       <div className="access-console-intro">
-        <div className="access-kicker">TRY THE OWNER GATE</div>
-        <h2>prove control.<br/><em>keep your identity private.</em></h2>
-        <p>Request a short-lived challenge for an active CIS-8004 agent, then sign the exact message with its Concordium owner wallet.</p>
+        <div className="access-kicker">EXISTING IDENTITY ADAPTER</div>
+        <h2>verify account control.<br/><em>state the proof boundary.</em></h2>
+        <p>Run the existing Concordium owner-proof integration against an active CIS-8004 agent. This challenge still belongs to the previous resource-access flow and is not yet bound to a Pact job agreement.</p>
         <div className="access-console-points">
           <span><ShieldCheck size={14}/> server-issued challenge</span>
           <span><LockKeyhole size={14}/> one-time proof</span>
@@ -143,7 +124,7 @@ export function OwnerProofConsole() {
       </div>
       <div className="access-console-panel">
         <div className="access-console-top">
-          <span>PACT / OWNER VERIFICATION</span>
+          <span>PACT / OWNER-PROOF ADAPTER</span>
           <span className="access-console-state"><i/> TESTNET FLOW</span>
         </div>
         <>
@@ -173,7 +154,7 @@ export function OwnerProofConsole() {
                 <div className="access-challenge-heading"><span>{proof ? "OWNER VERIFIED" : "CHALLENGE ISSUED"}</span><span>{proof ? (accessExpired ? "ACCESS WINDOW EXPIRED" : `ACCESS WINDOW ${accessRemainingLabel}`) : (expired ? "EXPIRED" : `SIGN WITHIN ${remainingLabel}`)}</span></div>
                 <div className="access-challenge-row"><small>REQUEST ID</small><code>{challenge.requestId}</code></div>
                 <div className="access-challenge-row"><small>POLICY</small><code>{challenge.policyId}</code></div>
-                <p className="access-console-help">The message binds your owner signature to this request, agent, seller, resource and payment wallet.</p>
+                <p className="access-console-help">The legacy message binds your signature to its request, agent, seller, resource and payment wallet. The new job flow must bind proof to the job ID and immutable terms hash.</p>
                 {proof ? (
                   <div className="access-proof-ready" role="status">
                     <Check size={16}/>
@@ -184,17 +165,13 @@ export function OwnerProofConsole() {
                     {busy === "sign" ? <><LoaderCircle size={15} className="access-spin"/> Waiting for Concordium wallet</> : <>Connect wallet and sign <Fingerprint size={15}/></>}
                   </button>
                 )}
-                {proof && (
-                  <button className="access-console-button" onClick={() => void copyHandoff()} disabled={accessExpired}>
-                    {copied ? <><Check size={15}/> Handoff copied</> : <><Copy size={15}/> Copy buyer-agent handoff</>}
-                  </button>
-                )}
-                <p className="access-console-help">Pact verified the signature against the owner's latest Concordium account credentials. The copied handoff contains only the verified request id. Your buyer agent still needs to complete x402 payment before Pact releases any resource.</p>
+
+                <p className="access-console-help">Pact verified the signature against the latest Concordium account credentials. This confirms account-key control only. It does not authorize a new job or demonstrate escrow settlement.</p>
               </div>
             )}
             {error && <p className="access-console-error" role="alert">{error}</p>}
           </>
-        <div className="access-console-foot"><span>FAIL-CLOSED BY DEFAULT</span><span>NO PAYMENT FROM THIS SCREEN</span></div>
+        <div className="access-console-foot"><span>FAIL-CLOSED BY DEFAULT</span><span>NO JOB OR ESCROW AUTHORIZATION</span></div>
       </div>
     </section>
   );
