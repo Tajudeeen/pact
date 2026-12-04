@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, ArrowUpRight, Check, ChevronDown, Fingerprint, LockKeyhole, Menu, ShieldCheck, Wallet, X, Zap, FileCheck2 } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, ChevronDown, LockKeyhole, Menu, ShieldCheck, Wallet, X, Zap, FileCheck2 } from "lucide-react";
 import { Link } from "react-router";
 import { BrandSplash } from "../components/BrandSplash";
 
