@@ -76,6 +76,9 @@ export function ActivityPage() {
   const [fundingHours, setFundingHours] = useState("24");
   const [deliveryDays, setDeliveryDays] = useState("3");
   const [acceptanceHours, setAcceptanceHours] = useState("24");
+  const [providerLookup, setProviderLookup] = useState("");
+  const [providerJobs, setProviderJobs] = useState<Job[]>([]);
+  const [providerLoading, setProviderLoading] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -119,6 +122,50 @@ export function ActivityPage() {
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Wallet connection failed.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function loadProviderJobs(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!providerLookup.trim()) return;
+    setProviderLoading(true);
+    setError("");
+    try {
+      const result = await request<{ jobs: Job[] }>(`/jobs/provider/${encodeURIComponent(providerLookup.trim())}`);
+      setProviderJobs(result.jobs);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Provider jobs could not be loaded.");
+      setProviderJobs([]);
+    } finally {
+      setProviderLoading(false);
+    }
+  }
+
+  async function authorizeProviderJob(job: Job) {
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      const wallet = window.concordium;
+      if (!wallet) throw new Error("Concordium Wallet for Web was not detected.");
+      if (!session.account || session.account !== job.agreement.providerOwnerAccount)
+        throw new Error("Connect the current CIS-8004 provider owner account before signing this job.");
+      const challenge = await request<{ challengeId: string; message: string }>(
+        `/jobs/${encodeURIComponent(job.agreement.jobId)}/owner-authorization/challenge`,
+        { method: "POST" },
+      );
+      const signature = await wallet.signMessage(session.account, challenge.message);
+      await request(
+        `/jobs/${encodeURIComponent(job.agreement.jobId)}/owner-authorization/verify`,
+        { method: "POST", body: JSON.stringify({ challengeId: challenge.challengeId, signature }) },
+      );
+      setNotice(`Provider owner authorization verified for ${job.agreement.jobId}. No payment was made.`);
+      const refreshed = await request<{ jobs: Job[] }>(`/jobs/provider/${encodeURIComponent(providerLookup.trim())}`);
+      setProviderJobs(refreshed.jobs);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Provider authorization failed.");
     } finally {
       setWorking(false);
     }
@@ -234,6 +281,31 @@ export function ActivityPage() {
             </article>
           ))}</div>}
       </section>
+
+      {session.authenticated && (
+        <section className="workspace-section">
+          <div className="workspace-section-heading">
+            <div><h2>Provider inbox</h2><p>Connect as the current CIS-8004 owner to review jobs addressed to your agent and sign the exact agreement.</p></div>
+          </div>
+          <form className="workspace-panel workspace-provider-lookup" onSubmit={loadProviderJobs}>
+            <label htmlFor="provider-inbox-agent">Your provider CIS-8004 token address</label>
+            <div className="workspace-input-row">
+              <input id="provider-inbox-agent" required value={providerLookup} onChange={(event) => setProviderLookup(event.target.value)} placeholder="Paste your agent token address"/>
+              <button type="submit" disabled={providerLoading}>{providerLoading ? <LoaderCircle className="workspace-spin" size={15}/> : <RefreshCw size={15}/>} Load jobs</button>
+            </div>
+          </form>
+          {providerJobs.length > 0 && <div className="workspace-job-list">{providerJobs.map((job) => (
+            <article className="workspace-panel workspace-job-card" key={job.agreement.jobId}>
+              <div className="workspace-job-card-head"><div><span className="workspace-eyebrow">{job.status}</span><h3>{job.agreement.serviceDescription}</h3></div><span className="workspace-readonly-pill">{formatAmount(job.agreement.amountAtomic)}</span></div>
+              <div className="workspace-job-meta"><span>job {short(job.agreement.jobId)}</span><span>buyer {short(job.agreement.buyerAccount)}</span><span>terms {short(job.agreement.termsHash)}</span></div>
+              {job.ownerAuthorization
+                ? <div className="workspace-payment-state is-enabled"><i/> Owner authorization verified</div>
+                : <button className="workspace-primary-button" type="button" disabled={working || session.account !== job.agreement.providerOwnerAccount} onClick={() => authorizeProviderJob(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <ShieldCheck size={15}/>} Sign job authorization</button>}
+              <small className="workspace-muted">This signature authorizes the provider agent for this job's terms only. It does not authorize CCD transfers.</small>
+            </article>
+          ))}</div>}
+        </section>
+      )}
     </div>
   );
 }
