@@ -109,6 +109,13 @@ describe("Concordium escrow funding verification", () => {
     expect(() => verifyFundedSubmission(wrongEntrypoint, expectation)).toThrow(/matching Pact escrow/i);
   });
 
+  it("rejects a different provider-agent commitment", () => {
+    expect(() => verifyFundedSubmission(submission(), {
+      ...expectation,
+      providerAgentId: "agent:concordium:testnet:another-agent",
+    })).toThrow(/does not match/i);
+  });
+
   it("rejects events whose job, terms, buyer, provider, owner, or amount differs", () => {
     const altered = fundedEvent(expectation).replace(expectation.termsHash.slice(2), "cd".repeat(32));
     const wrongEvent = submission({
