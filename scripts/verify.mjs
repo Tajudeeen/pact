@@ -4,14 +4,9 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// "release-gates" (release-check.ts) and "read-only-doctor" (doctor.ts) were
-// dropped from this list: both are Somnia/dreamDEX-era checks against a
-// different chain (chainId 50383) and have nothing to do with the current
-// Concordium Pact Access product. Running them here gave a pass/fail signal
-// about the wrong deployment. The files are left in place as archived
-// history, not deleted, but are no longer part of what "verified" means for
-// this product. Use `pnpm run live:check` for a real read-only check of the
-// current Pact Access deployment.
+// Verification is limited to the current Pact agent-work codebase.
+// Local checks establish build and test behavior only. They do not prove a
+// deployed escrow contract, finalized settlement, or a portable receipt.
 const tasks = [
   ["tests", ["test"]],
   ["types", ["typecheck"]],
@@ -39,7 +34,7 @@ for (const [name, args] of tasks) {
 }
 const report = {
   schemaVersion: 1,
-  purpose: "Local deterministic checks and read-only network diagnostics. No trade executed.",
+  purpose: "Local code checks for Pact agent-work trust and conditional settlement. No chain transaction submitted.",
   startedAt,
   finishedAt: new Date().toISOString(),
   passed: results.length === tasks.length && results.every((r) => r.passed),
