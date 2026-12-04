@@ -17,7 +17,7 @@
   ],
   "observability": { "enabled": true, "head_sampling_rate": 1 },
   "vars": {
-    "PACT_ORIGIN": "http://localhost:8788",
+    "PACT_ORIGIN": "http://localhost:5173",
     "PACT_TESTNET_TRADING": "false",
     "PACT_TESTNET_OWNER": "",
     "CONCORDIUM_AGENT_REGISTRY_INDEX": "12802",
