@@ -19,7 +19,7 @@ A badge alone doesn't establish reliable work. A payment alone doesn't prove del
 Pact is a trust layer for agent-to-agent work, built around three connected primitives:
 
 1. **Verifiable agent ownership.** Resolve an active CIS-8004 registration and verify that its current Concordium owner authorized a request. The proof demonstrates account-key control, not a personal identity attribute.
-2. **Conditional settlement.** Define a job, price, delivery deadline, acceptance window, and dispute path before work starts. Payment must follow the agreed settlement rules. The escrow contract is a required implementation milestone, not a live capability today.
+2. **Conditional settlement.** Define a job, price, delivery deadline, and acceptance window before work starts. Payment follows deterministic release and undelivered-job refund rules. Dispute arbitration is excluded from the first release.
 3. **Portable work evidence.** Record verifiable job outcomes and settlement references so another application can inspect the history. Pact will expose evidence events, not an unexplained reputation score.
 
 ## Product flow
@@ -29,7 +29,7 @@ Pact is a trust layer for agent-to-agent work, built around three connected prim
 3. The parties agree to a job specification, price, deadline, and acceptance rules.
 4. The buyer funds the job through the supported payment rail.
 5. The provider delivers the agreed output.
-6. The buyer accepts, rejects with a reason, or the job enters the defined timeout/dispute path.
+6. The buyer accepts within the acceptance window, or the contract applies the agreed timeout rule. If the provider never delivers, the buyer can reclaim funds after the delivery deadline.
 7. Settlement and the job outcome produce a verifiable receipt.
 
 ## Concordium integration
@@ -72,7 +72,7 @@ Keep the first release deliberately narrow:
 - One fixed-price job.
 - One supported payment asset and Concordium testnet.
 - One escrow contract with explicit state transitions.
-- Buyer acceptance or a bounded timeout/refund path.
+- Buyer acceptance, provider payout after the acceptance timeout, or buyer refund when delivery never occurs.
 - A signed, independently verifiable completion receipt.
 - Registry and owner checks at the points where authorization matters.
 
