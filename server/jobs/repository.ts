@@ -179,6 +179,27 @@ export class SqlJobRepository {
     });
   }
 
+  clearFundingSubmission(jobId: string, transactionHash: string, clearedAt: string): JobRecord {
+    return this.store.atomic(() => {
+      const row = this.store.db.prepare(
+        "SELECT status, state_json FROM pact_jobs WHERE job_id=?",
+      ).get(jobId) as { status: JobStatus; state_json: string } | undefined;
+      if (!row) throw new JobRepositoryConflict("Job does not exist.");
+      if (row.status !== "CREATED") throw new JobRepositoryConflict("Only a created job can clear a funding submission.");
+      const current = JSON.parse(row.state_json) as JobRecord;
+      if (current.fundingSubmission?.transactionHash !== transactionHash.toLowerCase())
+        throw new JobRepositoryConflict("The funding submission does not match the job's pending transaction.");
+      const next = { ...current };
+      delete next.fundingSubmission;
+      const result = this.store.db.prepare(
+        "UPDATE pact_jobs SET state_json=?, updated_at=? WHERE job_id=? AND status='CREATED' AND terms_hash=?",
+      ).run(JSON.stringify(next), clearedAt, jobId, current.agreement.termsHash);
+      if (Number(result.changes) !== 1)
+        throw new JobRepositoryConflict("Funding submission cleanup lost its compare-and-set race.");
+      return next;
+    });
+  }
+
   transition(jobId: string, expected: JobStatus, command: JobCommand, evidence?: JobRecord["fundingEvidence"]): JobRecord {
     return this.store.atomic(() => {
       const row = this.store.db.prepare(
