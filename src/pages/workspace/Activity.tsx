@@ -4,6 +4,7 @@ import { Activity, Bot, CheckCircle2, CircleAlert, LoaderCircle, Plus, RefreshCw
 type WalletApi = {
   connect(): Promise<string>;
   signMessage(account: string, message: string): Promise<unknown>;
+  getSelectedChain?(): Promise<string | undefined>;
   sendTransaction?(
     account: string,
     type: number,
@@ -109,13 +110,15 @@ export function ActivityPage() {
   const [providerJobs, setProviderJobs] = useState<Job[]>([]);
   const [providerLoading, setProviderLoading] = useState(false);
   const [escrowConfigured, setEscrowConfigured] = useState(false);
+  const [escrowGenesisHash, setEscrowGenesisHash] = useState("");
 
   const refresh = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const config = await request<{ configured: boolean }>("/jobs/escrow/config");
+      const config = await request<{ configured: boolean; genesisHash: string | null }>("/jobs/escrow/config");
       setEscrowConfigured(config.configured);
+      setEscrowGenesisHash(config.genesisHash?.toLowerCase() ?? "");
       const current = await request<Session>("/jobs/auth/session");
       setSession(current);
       if (current.authenticated) {
@@ -229,6 +232,10 @@ export function ActivityPage() {
         throw new Error("Connect the buyer account that created this agreement before funding.");
       const wallet = window.concordium;
       if (!wallet?.sendTransaction) throw new Error("This Concordium Wallet version does not support smart-contract transactions.");
+      if (!wallet.getSelectedChain) throw new Error("This Concordium Wallet version cannot confirm the selected network.");
+      const selectedGenesisHash = await wallet.getSelectedChain();
+      if (!selectedGenesisHash || !escrowGenesisHash || selectedGenesisHash.toLowerCase() !== escrowGenesisHash)
+        throw new Error("Switch Concordium Wallet to the Pact Concordium testnet before funding this job.");
       const prepared = await request<{
         contract: { index: string; subindex: string };
         schemaBase64: string;
