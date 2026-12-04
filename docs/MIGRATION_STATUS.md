@@ -4,7 +4,7 @@
 
 The product is moving from Pact Access, a proof-gated resource gateway, to Pact, trust and conditional-settlement infrastructure for agent work.
 
-Work is happening on branch `trustbond-agent-commerce`. The original `main` branch is preserved while the new direction is developed.
+The TrustBond direction has been merged into `main`. Follow-up engineering is tracked on branch `trustbond-job-persistence`.
 
 ## Reusable
 
@@ -13,7 +13,7 @@ Work is happening on branch `trustbond-agent-commerce`. The original `main` bran
 - Current owner and `agentWallet` binding.
 - One-use owner challenge.
 - Server-side account-signature verification.
-- Cloudflare Worker and D1 infrastructure.
+- Cloudflare Worker and Durable Object SQLite infrastructure.
 - x402 facilitator source and buyer-agent example.
 
 ## Must be built
@@ -22,7 +22,7 @@ Work is happening on branch `trustbond-agent-commerce`. The original `main` bran
 - [x] Pure job lifecycle state machine with explicit funding, delivery, acceptance, release, auto-release, refundable, and refund transitions.
 - [x] Unit tests for deterministic hashes, invalid terms, transition ordering, deadline enforcement, and non-mutating transitions.
 - [x] SQLite job repository with atomic transactions and expected-state compare-and-set transitions.
-- [ ] D1 repository adapter for the Cloudflare deployment.
+- [x] Existing SQL repository can run on the Cloudflare Durable Object SQLite adapter through `RecordStore`; a separate D1 adapter is not part of this deployment architecture.
 - [ ] Authenticated job lifecycle API and job-bound owner proof.
 - [x] First-pass Concordium Rust escrow contract added with CCD funding, provider-only delivery, buyer acceptance release, acceptance-timeout release, undelivered-job refund, job views, and events. Wasm build and integration tests are still pending.
 - [ ] x402 funding path that deposits into escrow rather than paying the provider directly.
@@ -56,7 +56,7 @@ The new pure domain module lives at `server/jobs/domain.ts`. It validates the fi
 
 The domain unit suite lives at `tests/job-domain.test.ts`. SQLite persistence and compare-and-set tests live at `tests/job-repository.test.ts`. Both suites are committed but must pass CI before this milestone is considered verified. This module is not yet connected to persistence, HTTP routes, Concordium owner-proof authorization, or a deployed escrow contract. Transaction references passed to the pure state machine are data inputs, not independently verified chain evidence. Production state changes must be driven by contract-confirmed events.
 
-The Node SQLite adapter lives at `server/jobs/repository.ts`. It stores canonical agreement snapshots and lifecycle state, indexes jobs by buyer and provider agent, and serializes transitions inside the existing `RecordStore.atomic` transaction boundary. Updates include the expected current status and terms hash, so stale callers cannot silently overwrite a newer state. The adapter re-computes the agreement hash before insertion. It is not yet wired into HTTP routes or the Cloudflare D1 runtime.
+The shared SQL job repository lives at `server/jobs/repository.ts`. It stores canonical agreement snapshots and lifecycle state, indexes jobs by buyer and provider agent, and serializes transitions inside the existing `RecordStore.atomic` transaction boundary. Updates include the expected current status and terms hash, so stale callers cannot silently overwrite a newer state. The adapter re-computes the agreement hash before insertion. It is not yet wired into HTTP routes. In Cloudflare, the repository can use the existing `DurableSqlDatabase` through the shared `RecordStore` abstraction.
 
 
 The escrow crate is at `contracts/pact-escrow`. It is intentionally limited to native CCD on Concordium testnet. The buyer is derived from the funding transaction sender. The provider payout account, job ID, terms commitment, provider-agent commitment, amount, and deadlines are stored on-chain. The contract does not verify CIS-8004 or owner proof itself. Backend verification must happen before funding, and the terms hash must be bound to the exact agreement in the integration layer.
