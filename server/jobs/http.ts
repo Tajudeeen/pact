@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
@@ -6,6 +7,12 @@ import type { Cis8004AgentResolver } from "../access/agent-registry-binding";
 import { createJobAgreement } from "./domain";
 import { SqlJobRepository, JobRepositoryConflict } from "./repository";
 import { ConcordiumJobAuth, JobAuthError } from "./auth";
+import {
+  verifyFundedSubmission,
+  type ConcordiumContractAddress,
+  type ConcordiumSubmissionStatus,
+} from "./concordium-chain";
+import type { JobChainEvidence } from "./domain";
 
 const TESTNET = "ccd:4221332d34e1694168c2a0c0b3fd0f27" as const;
 
@@ -25,6 +32,8 @@ export interface JobHttpDependencies {
   registry: Cis8004AgentResolver;
   now?: () => Date;
   createId?: () => string;
+  escrow?: { contract: ConcordiumContractAddress; schemaBase64: string };
+  chain?: { submissionStatus(transactionHash: string): Promise<ConcordiumSubmissionStatus> };
 }
 
 const createJobBody = z.object({
@@ -43,6 +52,14 @@ function validAccount(value: string): boolean {
 function safeLimit(raw: string | undefined): number {
   const parsed = raw === undefined ? 50 : Number(raw);
   return Number.isInteger(parsed) ? Math.max(1, Math.min(100, parsed)) : 50;
+}
+
+function digestBytes(value: string): number[] {
+  return Array.from(Buffer.from(value.replace(/^0x/, ""), "hex"));
+}
+
+function sha256Bytes(value: string): number[] {
+  return Array.from(createHash("sha256").update(value, "utf8").digest());
 }
 
 /**
@@ -289,6 +306,125 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     });
     c.header("Cache-Control", "no-store");
     return c.json({ job: authorized, ownerAuthorized: true });
+  });
+
+  app.post("/api/jobs/:jobId/funding/prepare", async (c) => {
+    const principal = await requirePrincipal(c.req.raw);
+    const jobId = c.req.param("jobId");
+    const record = repository.get(jobId);
+    if (!record || record.agreement.buyerAccount !== principal.account)
+      return c.json({ code: "NOT_FOUND", message: "Job not found." }, 404);
+    if (record.status !== "CREATED" || !record.ownerAuthorization)
+      return c.json({ code: "JOB_NOT_READY", message: "The job must have a verified provider-owner authorization before funding." }, 409);
+    if (!deps.escrow?.schemaBase64 || !deps.escrow.contract)
+      return c.json({ code: "ESCROW_NOT_CONFIGURED", message: "The Pact escrow contract has not been configured for this deployment." }, 503);
+    if (Date.parse(record.agreement.fundingDeadline) <= now().getTime())
+      return c.json({ code: "FUNDING_DEADLINE_PASSED", message: "The funding deadline has passed." }, 409);
+
+    const provider = await deps.registry.resolve({
+      tokenAddress: record.agreement.providerAgentId,
+      network: TESTNET,
+    });
+    if (
+      !provider ||
+      provider.status !== "Active" ||
+      provider.tokenAddress !== record.agreement.providerAgentId ||
+      provider.ownerAccount !== record.agreement.providerOwnerAccount ||
+      provider.agentWallet !== record.agreement.providerWallet ||
+      record.ownerAuthorization.account !== provider.ownerAccount ||
+      record.ownerAuthorization.providerWallet !== provider.agentWallet ||
+      record.ownerAuthorization.termsHash !== record.agreement.termsHash
+    ) return c.json({ code: "PROVIDER_BINDING_CHANGED", message: "The provider registration or owner authorization no longer matches this agreement. Create a new job after resolving the registration." }, 409);
+
+    c.header("Cache-Control", "no-store");
+    return c.json({
+      contract: deps.escrow.contract,
+      schemaBase64: deps.escrow.schemaBase64,
+      amountMicroCcd: record.agreement.amountAtomic,
+      receiveName: "pact_escrow.fund",
+      parameters: {
+        job_id: sha256Bytes(record.agreement.jobId),
+        terms_hash: digestBytes(record.agreement.termsHash),
+        provider_agent_hash: sha256Bytes(record.agreement.providerAgentId),
+        provider: record.agreement.providerWallet,
+        provider_owner: record.agreement.providerOwnerAccount,
+        amount_micro_ccd: record.agreement.amountAtomic,
+        funding_deadline_ms: Date.parse(record.agreement.fundingDeadline),
+        delivery_deadline_ms: Date.parse(record.agreement.deliveryDeadline),
+        acceptance_window_ms: record.agreement.acceptanceWindowSeconds * 1000,
+      },
+    });
+  });
+
+  app.post("/api/jobs/:jobId/funding/confirm", async (c) => {
+    const principal = await requirePrincipal(c.req.raw);
+    const parsed = z.object({
+      transactionHash: z.string().regex(/^[0-9a-fA-F]{64}$/),
+    }).strict().safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success)
+      return c.json({ code: "INVALID_TRANSACTION_HASH", message: "A valid Concordium transaction hash is required." }, 400);
+    const jobId = c.req.param("jobId");
+    const record = repository.get(jobId);
+    if (!record || record.agreement.buyerAccount !== principal.account)
+      return c.json({ code: "NOT_FOUND", message: "Job not found." }, 404);
+    if (record.status !== "CREATED" || !record.ownerAuthorization)
+      return c.json({ code: "JOB_NOT_FUNDABLE", message: "This job is not ready for funding." }, 409);
+    if (!deps.chain || !deps.escrow?.contract)
+      return c.json({ code: "CHAIN_VERIFICATION_UNAVAILABLE", message: "Concordium escrow verification is not configured." }, 503);
+
+    const submittedAt = now().toISOString();
+    repository.attachFundingSubmission(jobId, parsed.data.transactionHash, submittedAt);
+
+    const provider = await deps.registry.resolve({
+      tokenAddress: record.agreement.providerAgentId,
+      network: TESTNET,
+    });
+    if (
+      !provider ||
+      provider.status !== "Active" ||
+      provider.ownerAccount !== record.agreement.providerOwnerAccount ||
+      provider.agentWallet !== record.agreement.providerWallet
+    ) return c.json({ code: "PROVIDER_BINDING_CHANGED", message: "The provider registration changed before funding could be verified." }, 409);
+
+    const status = await deps.chain.submissionStatus(parsed.data.transactionHash);
+    if (status.status === "received" || status.status === "committed")
+      return c.json({ status: "pending", job: repository.get(jobId) }, 202);
+    if (status.status !== "finalized")
+      return c.json({ code: "TRANSACTION_NOT_FOUND", message: "Concordium has not finalized this transaction. Check the hash and retry after it is included." }, 409);
+
+    let verified;
+    try {
+      verified = verifyFundedSubmission(status, {
+        jobId: record.agreement.jobId,
+        termsHash: record.agreement.termsHash,
+        buyerAccount: record.agreement.buyerAccount,
+        providerAccount: record.agreement.providerWallet,
+        providerOwnerAccount: record.agreement.providerOwnerAccount,
+        amountMicroCcd: record.agreement.amountAtomic,
+        contract: deps.escrow.contract,
+      });
+    } catch (error) {
+      return c.json({
+        code: "FUNDING_EVIDENCE_MISMATCH",
+        message: error instanceof Error ? error.message : "The finalized transaction did not match the Pact agreement.",
+      }, 422);
+    }
+
+    const evidence: JobChainEvidence = {
+      transactionHash: verified.transactionHash,
+      blockHash: verified.blockHash,
+      contract: verified.contract,
+      receiveName: verified.receiveName,
+      eventHex: verified.eventHex,
+      verifiedAt: now().toISOString(),
+    };
+    const funded = repository.transition(jobId, "CREATED", {
+      type: "FUND",
+      at: evidence.verifiedAt,
+      transactionRef: evidence.transactionHash,
+    }, evidence);
+    c.header("Cache-Control", "no-store");
+    return c.json({ status: "verified", job: funded });
   });
 
   app.get("/api/jobs/provider/:agentId", async (c) => {
