@@ -208,8 +208,25 @@ export class ConcordiumWalletProxy {
     private readonly fetcher: typeof fetch = fetch,
   ) {
     const parsed = new URL(baseUrl);
-    if (parsed.protocol !== "https:" && parsed.hostname !== "localhost")
-      throw new Error("Concordium Wallet Proxy must use HTTPS.");
+    if (
+      (parsed.protocol !== "https:" || parsed.hostname !== "wallet-proxy.testnet.concordium.com") &&
+      parsed.hostname !== "localhost"
+    ) throw new Error("Pact v1 must use the Concordium testnet Wallet Proxy.");
+  }
+
+  async genesisHash(): Promise<string> {
+    const response = await this.fetcher(
+      `${this.baseUrl.replace(/\/$/, "")}/v0/genesisHash`,
+      { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10_000) },
+    );
+    if (!response.ok) throw new Error(`Concordium Wallet Proxy returned ${response.status}.`);
+    const payload: unknown = await response.json();
+    if (!payload || typeof payload !== "object" || typeof (payload as { genesis_block?: unknown }).genesis_block !== "string")
+      throw new Error("Concordium Wallet Proxy returned a malformed genesis hash.");
+    const genesisHash = (payload as { genesis_block: string }).genesis_block.toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(genesisHash))
+      throw new Error("Concordium Wallet Proxy returned an invalid genesis hash.");
+    return genesisHash;
   }
 
   async submissionStatus(transactionHash: string): Promise<ConcordiumSubmissionStatus> {
