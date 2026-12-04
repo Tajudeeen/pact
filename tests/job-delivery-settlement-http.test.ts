@@ -107,8 +107,14 @@ function makeJob(input: {
   let blockSlotTime = "2026-12-04T12:30:00.000Z";
 
   const auth = {
-    verifyAccountMessage: async (account: string, message: string, signature: unknown) =>
-      account === owner && message.includes("pact-trustbond-delivery-receipt") && Boolean(signature),
+    verifyAccountMessageWithSnapshot: async (account: string, message: string, signature: unknown) => ({
+      valid: account === owner && message.includes("pact-trustbond-delivery-receipt") && Boolean(signature),
+      snapshot: {
+        accountAddress: Buffer.from(decodeAccount(owner)).toString("hex"),
+        accountThreshold: 1,
+        credentials: [{ index: 0, threshold: 1, keys: [{ index: 0, publicKey: "02".repeat(32) }] }],
+      },
+    }),
   } as unknown as ConcordiumJobAuth;
 
   const app = createJobHttpRoutes({
