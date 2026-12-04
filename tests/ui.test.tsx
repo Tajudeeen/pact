@@ -6,7 +6,7 @@ import { App } from "../src/App";
 
 afterEach(cleanup);
 
-describe("Pact Access routes", () => {
+describe("Pact agent-work routes", () => {
   it("redirects /app to the workspace overview", async () => {
     render(
       <MemoryRouter initialEntries={["/app"]}>
@@ -19,9 +19,9 @@ describe("Pact Access routes", () => {
 
   it.each([
     ["/app/agents", "Agents"],
-    ["/app/verification", "Owner verification"],
-    ["/app/payments", "Payments"],
-    ["/app/activity", "Activity"],
+    ["/app/verification", "Owner proof"],
+    ["/app/payments", "Settlement"],
+    ["/app/activity", "Work history"],
     ["/app/evidence", "Evidence"],
     ["/app/settings", "Settings"],
   ])("renders the %s workspace route", async (path, heading) => {
@@ -41,7 +41,7 @@ describe("Pact Access routes", () => {
         <App />
       </MemoryRouter>,
     );
-    expect(await screen.findByRole("heading", { name: "Activity" })).toBeDefined();
+    expect(await screen.findByRole("heading", { name: "Work history" })).toBeDefined();
   });
 
   it("keeps unknown public routes on the public homepage", async () => {
@@ -51,7 +51,7 @@ describe("Pact Access routes", () => {
       </MemoryRouter>,
     );
     expect(
-      await screen.findByRole("heading", { name: /access for agents/i }),
+      await screen.findByRole("heading", { name: /agents can do the work/i }),
     ).toBeDefined();
   });
 });
