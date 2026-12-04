@@ -42,6 +42,13 @@ describe("job agreement", () => {
     })).toThrow();
   });
 
+  it("rejects amounts larger than Concordium's u64 microCCD range", () => {
+    expect(() => createJobAgreement({
+      ...agreementInput,
+      amountAtomic: "18446744073709551616",
+    })).toThrow(/u64 microccd limit/i);
+  });
+
   it("rejects unknown agreement fields", () => {
     expect(() => createJobAgreement({ ...agreementInput, arbitraryPayout: "yes" })).toThrow();
   });
