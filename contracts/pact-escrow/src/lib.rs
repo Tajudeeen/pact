@@ -70,6 +70,28 @@ pub enum ContractError {
     AcceptanceWindowClosed,
     AcceptanceWindowTooLong,
     RefundNotAvailable,
+    InvalidCommitment,
+    TransferFailed,
+    EventLogFailed,
+    MalformedParameter,
+}
+
+impl From<ParseError> for ContractError {
+    fn from(_: ParseError) -> Self {
+        ContractError::MalformedParameter
+    }
+}
+
+impl From<TransferError> for ContractError {
+    fn from(_: TransferError) -> Self {
+        ContractError::TransferFailed
+    }
+}
+
+impl From<LogError> for ContractError {
+    fn from(_: LogError) -> Self {
+        ContractError::EventLogFailed
+    }
 }
 
 #[derive(Serialize, SchemaType)]
@@ -126,6 +148,9 @@ fn fund(
     let now = ctx.metadata().slot_time().timestamp_millis();
 
     ensure!(amount > Amount::zero(), ContractError::InvalidAmount);
+    ensure!(params.job_id != [0u8; 32], ContractError::InvalidCommitment);
+    ensure!(params.terms_hash != [0u8; 32], ContractError::InvalidCommitment);
+    ensure!(params.provider_agent_hash != [0u8; 32], ContractError::InvalidCommitment);
     ensure!(host.state().jobs.get(&params.job_id).is_none(), ContractError::JobAlreadyExists);
     ensure!(now <= params.funding_deadline_ms, ContractError::FundingDeadlinePassed);
     ensure!(params.funding_deadline_ms < params.delivery_deadline_ms, ContractError::InvalidDeadlines);
@@ -135,8 +160,14 @@ fn fund(
         ContractError::AcceptanceWindowTooLong
     );
 
+    let buyer = match ctx.sender() {
+        Address::Account(account) => account,
+        Address::Contract(_) => bail!(ContractError::NotBuyer),
+    };
+    ensure!(buyer != params.provider, ContractError::InvalidCommitment);
+
     let job = Job {
-        buyer: match ctx.sender() { Address::Account(account) => account, Address::Contract(_) => bail!(ContractError::NotBuyer) },
+        buyer,
         provider: params.provider,
         amount,
         terms_hash: params.terms_hash,
@@ -156,7 +187,7 @@ fn fund(
         buyer: job.buyer,
         provider: job.provider,
         amount: job.amount,
-    })?;
+    }).map_err(|_| ContractError::EventLogFailed)?;
     Ok(())
 }
 
@@ -216,7 +247,7 @@ fn accept(
     let acceptance_deadline = job.delivered_at_ms.saturating_add(job.acceptance_window_ms);
     ensure!(now <= acceptance_deadline, ContractError::AcceptanceWindowClosed);
 
-    host.invoke_transfer(&job.provider, job.amount)?;
+    host.invoke_transfer(&job.provider, job.amount).map_err(|_| ContractError::TransferFailed)?;
     let mut settled = job;
     settled.status = JobStatus::Released;
     host.state_mut().jobs.insert(params.job_id, settled);
@@ -287,7 +318,7 @@ fn refund_undelivered(
     ensure!(ctx.sender().matches_account(&job.buyer), ContractError::NotBuyer);
     ensure!(now > job.delivery_deadline_ms, ContractError::RefundNotAvailable);
 
-    host.invoke_transfer(&job.buyer, job.amount)?;
+    host.invoke_transfer(&job.buyer, job.amount).map_err(|_| ContractError::TransferFailed)?;
     let mut settled = job;
     settled.status = JobStatus::Refunded;
     host.state_mut().jobs.insert(params.job_id, settled);
