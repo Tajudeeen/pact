@@ -328,7 +328,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       return c.json({ code: "NOT_FOUND", message: "Job not found." }, 404);
     if (record.status !== "CREATED" || !record.ownerAuthorization)
       return c.json({ code: "JOB_NOT_READY", message: "The job must have a verified provider-owner authorization before funding." }, 409);
-    if (!deps.escrow?.schemaBase64 || !deps.escrow.contract)
+    if (!deps.escrow?.schemaBase64 || !deps.escrow.contract?.index)
       return c.json({ code: "ESCROW_NOT_CONFIGURED", message: "The Pact escrow contract has not been configured for this deployment." }, 503);
     if (Date.parse(record.agreement.fundingDeadline) <= now().getTime())
       return c.json({ code: "FUNDING_DEADLINE_PASSED", message: "The funding deadline has passed." }, 409);
@@ -381,7 +381,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       return c.json({ code: "NOT_FOUND", message: "Job not found." }, 404);
     if (record.status !== "CREATED" || !record.ownerAuthorization)
       return c.json({ code: "JOB_NOT_FUNDABLE", message: "This job is not ready for funding." }, 409);
-    if (!deps.chain || !deps.escrow?.contract)
+    if (!deps.chain || !deps.escrow?.contract.index)
       return c.json({ code: "CHAIN_VERIFICATION_UNAVAILABLE", message: "Concordium escrow verification is not configured." }, 503);
 
     const provider = await deps.registry.resolve({
