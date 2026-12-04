@@ -397,7 +397,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       return c.json({ code: "NOT_FOUND", message: "Job not found." }, 404);
     if (record.status !== "CREATED" || !record.ownerAuthorization)
       return c.json({ code: "JOB_NOT_FUNDABLE", message: "This job is not ready for funding." }, 409);
-    if (!deps.chain || !deps.escrow?.contract.index)
+    if (!deps.chain?.blockInfo || !deps.escrow?.contract.index)
       return c.json({ code: "CHAIN_VERIFICATION_UNAVAILABLE", message: "Concordium escrow verification is not configured." }, 503);
 
     const provider = await deps.registry.resolve({
@@ -467,6 +467,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       }, 422);
     }
 
+    const block = await deps.chain.blockInfo(verified.blockHash);
     const evidence: JobChainEvidence = {
       transactionHash: verified.transactionHash,
       blockHash: verified.blockHash,
@@ -477,7 +478,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     };
     const funded = repository.transition(jobId, "CREATED", {
       type: "FUND",
-      at: evidence.verifiedAt,
+      at: new Date(block.blockSlotTime).toISOString(),
       transactionRef: evidence.transactionHash,
     }, evidence);
     c.header("Cache-Control", "no-store");
