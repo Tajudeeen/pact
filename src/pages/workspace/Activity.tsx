@@ -227,6 +227,12 @@ export function ActivityPage() {
     }
   }
 
+  async function reloadProviderJobs() {
+    if (!providerLookup.trim()) return;
+    const result = await request<{ jobs: Job[] }>(`/jobs/provider/${encodeURIComponent(providerLookup.trim())}`);
+    setProviderJobs(result.jobs);
+  }
+
   async function authorizeProviderJob(job: Job) {
     setWorking(true);
     setError("");
@@ -246,8 +252,7 @@ export function ActivityPage() {
         { method: "POST", body: JSON.stringify({ challengeId: challenge.challengeId, signature }) },
       );
       setNotice(`Provider owner authorization verified for ${job.agreement.jobId}. No payment was made.`);
-      const refreshed = await request<{ jobs: Job[] }>(`/jobs/provider/${encodeURIComponent(providerLookup.trim())}`);
-      setProviderJobs(refreshed.jobs);
+      await reloadProviderJobs();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Provider authorization failed.");
     } finally {
