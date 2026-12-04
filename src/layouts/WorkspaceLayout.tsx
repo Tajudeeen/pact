@@ -5,9 +5,9 @@ import { Link, NavLink, Outlet } from "react-router";
 const navigation = [
   { to: "/app/overview", label: "Overview", icon: LayoutDashboard },
   { to: "/app/agents", label: "Agents", icon: Bot },
-  { to: "/app/verification", label: "Verification", icon: ShieldCheck },
-  { to: "/app/payments", label: "Payments", icon: CreditCard },
-  { to: "/app/activity", label: "Activity", icon: Activity },
+  { to: "/app/verification", label: "Owner proof", icon: ShieldCheck },
+  { to: "/app/payments", label: "Settlement", icon: CreditCard },
+  { to: "/app/activity", label: "Work history", icon: Activity },
   { to: "/app/evidence", label: "Evidence", icon: FileCheck2 },
   { to: "/app/settings", label: "Settings", icon: Settings },
 ];
@@ -59,11 +59,11 @@ export function WorkspaceLayout() {
       <div className="workspace-main">
         <header className="workspace-topbar">
           <button ref={triggerRef} className="workspace-icon-button workspace-mobile-trigger" type="button" aria-label="Open navigation" aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}><Menu size={19}/></button>
-          <div className="workspace-breadcrumb"><span>PACT ACCESS</span><b>/</b><strong>WORKSPACE</strong></div>
+          <div className="workspace-breadcrumb"><span>PACT / AGENT WORK</span><b>/</b><strong>WORKSPACE</strong></div>
           <div className="workspace-topbar-right"><span className="workspace-mode"><i/> TESTNET ENVIRONMENT</span><a href="https://github.com/Tajudeeen/pact" target="_blank" rel="noreferrer" aria-label="Pact source repository"><ArrowUpRight size={16}/></a></div>
         </header>
         <main className="workspace-content"><Outlet/></main>
-        <footer className="workspace-footer"><span>PACT ACCESS</span><span>Proof-gated access for autonomous agents.</span><span>Testnet workspace</span></footer>
+        <footer className="workspace-footer"><span>PACT ACCESS</span><span>Trust and settlement infrastructure for agent work.</span><span>Testnet workspace</span></footer>
       </div>
     </div>
   );
