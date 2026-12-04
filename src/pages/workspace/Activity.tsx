@@ -247,7 +247,10 @@ export function ActivityPage() {
           receiveName: { "@type": "ccd_receive_name", value: "pact_escrow.fund" },
           maxContractExecutionEnergy: { "@type": "ccd_energy", value: "50000" },
         },
-        prepared.parameters,
+        {
+          ...prepared.parameters,
+          amount_micro_ccd: BigInt(prepared.amountMicroCcd),
+        },
         prepared.schemaBase64,
         1,
       );
