@@ -44,7 +44,7 @@ function u64le(value: string | number) {
   return BigInt(value).toString(16).padStart(16, "0").match(/.{2}/g)!.reverse().join("");
 }
 
-function fundedEvidence(jobId: string, termsHash: string) {
+function fundedEvidence() {
   return {
     transactionHash: fundingHash,
     blockHash: fundingBlock,
@@ -98,7 +98,7 @@ function makeJob(input: {
     type: "FUND",
     at: "2026-12-04T08:45:00.000Z",
     transactionRef: fundingHash,
-  }, fundedEvidence(agreement.jobId, agreement.termsHash));
+  }, fundedEvidence());
   let nowMs = Date.parse(input.now);
   let currentAccount = owner;
   let status: ConcordiumSubmissionStatus = {
