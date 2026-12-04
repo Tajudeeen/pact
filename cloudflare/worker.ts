@@ -7,6 +7,7 @@ import { PactService } from "../server/service";
 import { createApp } from "../server/app";
 import { ConcordiumJobAuth } from "../server/jobs/auth";
 import { ConcordiumMcpAgentResolver } from "../server/access/concordium-registry-mcp";
+// @ts-ignore The JS module is shared with the separately bundled Pact Access Worker.
 import { fetchConcordiumAccountInfo, verifyConcordiumMessageSignature } from "./access-api";
 import { DreamDex } from "../server/dreamdex";
 import type { Intent } from "../src/core/types";
