@@ -397,18 +397,37 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       !provider ||
       provider.status !== "Active" ||
       provider.ownerAccount !== record.agreement.providerOwnerAccount ||
-      provider.agentWallet !== record.agreement.providerWallet
-    ) return c.json({ code: "PROVIDER_BINDING_CHANGED", message: "The provider registration changed before funding could be verified." }, 409);
+      provider.agentWallet !== record.agreement.providerWallet ||
+      record.ownerAuthorization.account !== provider.ownerAccount ||
+      record.ownerAuthorization.agentId !== record.agreement.providerAgentId ||
+      record.ownerAuthorization.providerWallet !== provider.agentWallet ||
+      record.ownerAuthorization.termsHash !== record.agreement.termsHash
+    ) return c.json({ code: "PROVIDER_BINDING_CHANGED", message: "The provider registration or owner authorization changed before funding could be verified." }, 409);
 
     const status = await deps.chain.submissionStatus(parsed.data.transactionHash);
-    if (status.status === "absent")
-      return c.json({ code: "TRANSACTION_NOT_FOUND", message: "Concordium does not know this transaction hash. Check it and submit again." }, 409);
     const submittedAt = now().toISOString();
+    const existingSubmission = record.fundingSubmission;
+    if (status.status === "absent") {
+      if (!existingSubmission) {
+        repository.attachFundingSubmission(jobId, parsed.data.transactionHash, submittedAt);
+        return c.json({ status: "pending", job: repository.get(jobId) }, 202);
+      }
+      if (existingSubmission.transactionHash === parsed.data.transactionHash.toLowerCase()) {
+        if (now().getTime() - Date.parse(existingSubmission.submittedAt) < 120_000)
+          return c.json({ status: "pending", job: record }, 202);
+        repository.clearFundingSubmission(jobId, parsed.data.transactionHash, submittedAt);
+      }
+      return c.json({ code: "TRANSACTION_NOT_FOUND", message: "Concordium does not know this transaction hash. The pending submission was cleared so you can submit again." }, 409);
+    }
     repository.attachFundingSubmission(jobId, parsed.data.transactionHash, submittedAt);
     if (status.status === "received" || status.status === "committed")
       return c.json({ status: "pending", job: repository.get(jobId) }, 202);
     if (status.status !== "finalized")
       return c.json({ code: "TRANSACTION_NOT_FINALIZED", message: "Concordium has not finalized this transaction yet." }, 409);
+    if (status.outcome === "reject") {
+      repository.clearFundingSubmission(jobId, parsed.data.transactionHash, submittedAt);
+      return c.json({ code: "FUNDING_TRANSACTION_REJECTED", message: "Concordium finalized this funding transaction as rejected. You can submit a corrected transaction." }, 422);
+    }
 
     let verified;
     try {
