@@ -7,7 +7,7 @@ const PROVIDER: AccountAddress = AccountAddress([2u8; 32]);
 const OUTSIDER: AccountAddress = AccountAddress([3u8; 32]);
 const JOB_ID: [u8; 32] = [9u8; 32];
 const CCD: Amount = Amount::from_micro_ccd(1_000_000);
-const ENERGY: Energy = Energy::from(100_000);
+fn energy() -> Energy {\n    Energy::from(100_000)\n}
 
 struct Fixture {
     chain: Chain,
@@ -29,7 +29,7 @@ fn fixture() -> Fixture {
         .contract_init(
             Signer::with_one_key(),
             BUYER,
-            ENERGY,
+            energy(),
             InitContractPayload {
                 mod_ref: deployment.module_reference,
                 init_name: OwnedContractName::new_unchecked("init_pact_escrow".to_string()),
@@ -70,7 +70,7 @@ fn update<T: Serial>(
         Signer::with_one_key(),
         caller,
         Address::Account(caller),
-        ENERGY,
+        energy(),
         UpdateContractPayload {
             address: contract,
             receive_name: OwnedReceiveName::new_unchecked(
