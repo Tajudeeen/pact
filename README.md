@@ -72,7 +72,7 @@ The public landing page and workspace now present the agent-work trust and condi
 - The contract stores the registered provider payout account and the job-bound provider owner account. Pact verifies the live CIS-8004 owner binding before funding.
 - Concordium entrypoint integration tests and schema-embedded Wasm build are part of the dedicated escrow workflow.
 - Buyer funding parameters are prepared from the immutable agreement. The browser wallet is checked against the testnet genesis hash before the transaction is submitted.
-- The backend verifies the finalized Concordium funding transaction, exact contract address, buyer, amount, job commitment, terms hash, provider wallet, provider owner, and `Funded` event before advancing the job.
+- The backend verifies the finalized Concordium funding transaction, exact contract address, buyer, amount, job commitment, terms hash, provider-agent commitment, provider wallet, provider owner, and `Funded` event before advancing the job.
 - Repository lifecycle transitions require verified chain evidence. A submitted transaction hash alone cannot mark a job funded.
 
 **Still required before calling the product complete**
