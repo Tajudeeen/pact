@@ -1,3 +1,5 @@
+> Legacy Pact Access reference: this document describes the previous proof-gated resource gateway and its operational setup. It is retained for code-history context only. The current product is agent-work trust and conditional settlement. See `docs/TRUSTBOND_PRODUCT_SPEC.md`, `docs/ESCROW_DESIGN.md`, and `docs/MIGRATION_STATUS.md` before implementing or making product claims.
+
 # Problem inventory — Pact Access (evidence-led, 2026-11-20)
 
 Evidence levels: verified | plausible hypothesis | unverified.
