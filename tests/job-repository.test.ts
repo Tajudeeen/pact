@@ -47,6 +47,24 @@ describe("SqlJobRepository", () => {
     expect(created.status).toBe("CREATED");
   });
 
+  it("lists only jobs with pending chain submissions for alarm reconciliation", () => {
+    store = new Store(":memory:");
+    const repository = new SqlJobRepository(store);
+    const agreement = createJobAgreement(input);
+    repository.create(agreement);
+
+    expect(repository.listPendingSubmissions()).toHaveLength(0);
+    repository.attachFundingSubmission(agreement.jobId, evidence.transactionHash, "2026-12-04T10:10:00.000Z");
+    expect(repository.listPendingSubmissions()).toMatchObject([{
+      agreement: { jobId: agreement.jobId },
+      status: "CREATED",
+      fundingSubmission: { transactionHash: evidence.transactionHash },
+    }]);
+
+    repository.clearFundingSubmission(agreement.jobId, evidence.transactionHash, "2026-12-04T10:11:00.000Z");
+    expect(repository.listPendingSubmissions()).toHaveLength(0);
+  });
+
   it("uses expected-state compare-and-set for transitions", () => {
     store = new Store(":memory:");
     const repository = new SqlJobRepository(store);
