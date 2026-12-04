@@ -114,7 +114,8 @@ export function createApp(
       );
     await next();
   });
-  if (pactAccess) app.route("/", pactAccess.app);\n  if (jobApi) app.route("/", createJobHttpRoutes({ store: service.store, ...jobApi }));
+  if (pactAccess) app.route("/", pactAccess.app);
+  if (jobApi) app.route("/", createJobHttpRoutes({ store: service.store, ...jobApi }));
   const requireUser = (owner: string | undefined) => {
     if (!owner) throw new Fault("SIGN_IN_REQUIRED", "Sign in first.", 401);
     return owner;
