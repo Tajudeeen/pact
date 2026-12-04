@@ -59,36 +59,6 @@ const interpretJobAuth: Interpret = (result) => ({
   ],
 });
 
-const interpretPayments: Interpret = (result) => {
-  // Two real shapes exist: deployed placeholder (paymentsEnabled/x402/
-  // resourceDelivery) and the configured facilitator source (payments/
-  // facilitatorConfigured). Recognize both; fail closed on neither.
-  const deployed = Object.prototype.hasOwnProperty.call(result, "paymentsEnabled");
-  const configured =
-    result.facilitatorConfigured === true &&
-    (result.payments === "configured" || result.paymentsEnabled === true) &&
-    result.x402 !== "not-deployed";
-  const state = configured ? "ready" : "limited";
-  const detail = configured
-    ? "x402 configured — readiness only, no payment submitted"
-    : deployed
-      ? "Payments not deployed — facilitator is fail-closed"
-      : "Payments disabled — facilitator awaits testnet configuration";
-  const evidence = [
-    `x402: ${text(String(result.x402), "unknown")}`,
-    `facilitatorConfigured: ${String(result.facilitatorConfigured ?? false)}`,
-    deployed
-      ? `paymentsEnabled: ${String(result.paymentsEnabled)}`
-      : `payments: ${text(String(result.payments), "unknown")}`,
-    `resourceDelivery: ${text(String(result.resourceDelivery), "unknown")}`,
-  ];
-  if (typeof result.resourceCount === "number")
-    evidence.push(`resourceCount: ${result.resourceCount}`);
-  if (typeof result.reason === "string")
-    evidence.push(`reason: ${result.reason}`);
-  return { state, detail, evidence };
-};
-
 function useProbe(path: string, interpret: Interpret) {
   const [probe, setProbe] = useState<Probe>({
     state: "checking",
