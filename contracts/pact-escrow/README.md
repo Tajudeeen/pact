@@ -24,4 +24,4 @@ cargo install --locked cargo-concordium
 cargo concordium build --out ./concordium-out/pact_escrow.wasm.v1
 ```
 
-A GitHub Actions workflow builds this module on changes to the contract crate. No successful Wasm build, integration test, or deployment address has been verified yet. Do not deploy this first-pass implementation before those gates pass.
+The repository CI runs the native Rust test suite and builds the Concordium Wasm module on every push and pull request. These checks validate compilation and the current helper tests only. They are not contract-entrypoint integration tests, and no deployment address or live escrow settlement has been verified. Do not deploy this first-pass implementation before entrypoint-level authorization, transfer, rollback, and replay tests pass.
