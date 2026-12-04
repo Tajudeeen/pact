@@ -4,7 +4,7 @@ import { Activity, Bot, CheckCircle2, CircleAlert, LoaderCircle, Plus, RefreshCw
 type WalletApi = {
   connect(): Promise<string>;
   signMessage(account: string, message: string): Promise<unknown>;
-  sendTransaction(
+  sendTransaction?(
     account: string,
     type: number,
     payload: Record<string, unknown>,
