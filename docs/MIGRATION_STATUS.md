@@ -18,8 +18,11 @@ Work is happening on branch `trustbond-agent-commerce`. The original `main` bran
 
 ## Must be built
 
-- Job agreement schema and canonical terms hashing.
-- Job lifecycle API and state machine.
+- [x] Pure job agreement schema, canonical terms hashing, and immutable agreement object.
+- [x] Pure job lifecycle state machine with explicit funding, delivery, acceptance, release, auto-release, refundable, and refund transitions.
+- [x] Unit tests for deterministic hashes, invalid terms, transition ordering, deadline enforcement, and non-mutating transitions.
+- [ ] SQLite/D1 job repository with atomic compare-and-set transitions.
+- [ ] Authenticated job lifecycle API and job-bound owner proof.
 - Concordium escrow contract.
 - x402 funding path that deposits into escrow rather than paying the provider directly.
 - Signed delivery receipt format.
@@ -38,9 +41,16 @@ Work is happening on branch `trustbond-agent-commerce`. The original `main` bran
 
 1. Reposition public site, README, judge guide, and workspace language.
 2. Keep existing owner verification as the identity adapter.
-3. Define and test the job agreement and state machine.
+3. Define and test the job agreement and state machine. (Pure domain model and unit tests added. Persistence and API remain outstanding.)
 4. Implement and test the escrow contract.
 5. Connect x402 to the contract funding method.
 6. Add signed receipts and evidence indexing.
 7. Run a full testnet transaction and verify it independently.
 8. Update the demo and submission claims only after evidence exists.
+
+
+## Current engineering checkpoint
+
+The new pure domain module lives at `server/jobs/domain.ts`. It validates the fixed-price agreement, hashes a canonical ordered representation of the terms with SHA-256, freezes the agreement object, and exposes an explicit transition function. The transition function rejects invalid state changes, expired or premature deadline actions, malformed delivery digests, missing transaction references, and out-of-order events.
+
+The first unit suite lives at `tests/job-domain.test.ts`. These tests are committed but must pass CI before this milestone is considered verified. This module is not yet connected to persistence, HTTP routes, Concordium owner-proof authorization, or a deployed escrow contract. Transaction references passed to the pure state machine are data inputs, not independently verified chain evidence. Production state changes must be driven by contract-confirmed events.
