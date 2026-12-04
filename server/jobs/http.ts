@@ -640,8 +640,12 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       record.ownerAuthorization.termsHash !== record.agreement.termsHash
     ) return c.json({ code: "PROVIDER_BINDING_CHANGED", message: "The current CIS-8004 owner and payout wallet no longer match this agreement." }, 409);
 
-    const signatureValid = await deps.auth.verifyAccountMessage(principal.account, challenge.message, parsed.data.signature);
-    if (!signatureValid)
+    const signatureCheck = await deps.auth.verifyAccountMessageWithSnapshot(
+      principal.account,
+      challenge.message,
+      parsed.data.signature,
+    );
+    if (!signatureCheck.valid || !signatureCheck.snapshot)
       return c.json({ code: "INVALID_RECEIPT_SIGNATURE", message: "The delivery receipt signature could not be verified against the provider owner's Concordium account." }, 401);
     if (!repository.consumeOwnerChallenge(parsed.data.challengeId, currentTime.getTime()))
       return c.json({ code: "DELIVERY_CHALLENGE_REPLAYED", message: "This delivery challenge has already been used." }, 409);
@@ -655,6 +659,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       outputDigest: payload.outputDigest as string,
       providerOwnerAccount: principal.account,
       signedAt: currentTime.toISOString(),
+      accountInfoSnapshot: signatureCheck.snapshot,
     };
     const updated = repository.attachDeliveryReceipt(jobId, receipt);
     c.header("Cache-Control", "no-store");
