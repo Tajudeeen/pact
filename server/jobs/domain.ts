@@ -36,14 +36,14 @@ export const jobAgreementInputSchema = z.object({
 });
 
 export type JobAgreementInput = z.infer<typeof jobAgreementInputSchema>;
-export type JobStatus = "CREATED" | "FUNDED" | "DELIVERED" | "ACCEPTED" | "RELEASED" | "REFUNDABLE" | "REFUNDED";
+export type JobStatus = "CREATED" | "FUNDED" | "DELIVERED" | "RELEASED" | "REFUNDED";
 
 export interface JobAgreement extends JobAgreementInput {
   termsHash: `0x${string}`;
 }
 
 export interface JobEvent {
-  type: "FUNDED" | "DELIVERED" | "ACCEPTED" | "RELEASED" | "AUTO_RELEASED" | "MARKED_REFUNDABLE" | "REFUNDED";
+  type: "FUNDED" | "DELIVERED" | "RELEASED" | "AUTO_RELEASED" | "REFUNDED";
   from: JobStatus;
   to: JobStatus;
   at: string;
@@ -57,9 +57,7 @@ export interface JobRecord {
   fundedAt?: string;
   deliveredAt?: string;
   acceptanceDeadline?: string;
-  acceptedAt?: string;
   releasedAt?: string;
-  refundableAt?: string;
   refundedAt?: string;
   deliveryDigest?: `0x${string}`;
   events: JobEvent[];
@@ -107,10 +105,8 @@ export function createJobRecord(agreement: JobAgreement): JobRecord {
 export type JobCommand =
   | { type: "FUND"; at: string; transactionRef: string }
   | { type: "DELIVER"; at: string; outputDigest: string }
-  | { type: "ACCEPT"; at: string }
   | { type: "RELEASE"; at: string; transactionRef: string }
   | { type: "AUTO_RELEASE"; at: string; transactionRef: string }
-  | { type: "MARK_REFUNDABLE"; at: string }
   | { type: "REFUND"; at: string; transactionRef: string };
 
 export class JobTransitionError extends Error {
@@ -170,14 +166,9 @@ export function transitionJob(record: JobRecord, command: JobCommand): JobRecord
       next.deliveryDigest = parsedDigest.data as `0x${string}`;
       return transition("DELIVERED", "DELIVERED", parsedDigest.data);
     }
-    case "ACCEPT": {
-      if (record.status !== "DELIVERED" || !record.acceptanceDeadline) throw new JobTransitionError("INVALID_TRANSITION", "Only a delivered job can be accepted.");
-      if (now > Date.parse(record.acceptanceDeadline)) throw new JobTransitionError("DEADLINE_PASSED", "The acceptance window has closed. The job is eligible for automatic release.");
-      next.acceptedAt = command.at;
-      return transition("ACCEPTED", "ACCEPTED");
-    }
     case "RELEASE": {
-      if (record.status !== "ACCEPTED") throw new JobTransitionError("INVALID_TRANSITION", "Funds can only be released after buyer acceptance.");
+      if (record.status !== "DELIVERED" || !record.acceptanceDeadline) throw new JobTransitionError("INVALID_TRANSITION", "Only a delivered job can be accepted and released.");
+      if (now > Date.parse(record.acceptanceDeadline)) throw new JobTransitionError("DEADLINE_PASSED", "The acceptance window has closed. Use automatic release instead.");
       const reference = requireReference(command.transactionRef);
       next.releasedAt = command.at;
       return transition("RELEASED", "RELEASED", reference);
@@ -189,14 +180,9 @@ export function transitionJob(record: JobRecord, command: JobCommand): JobRecord
       next.releasedAt = command.at;
       return transition("AUTO_RELEASED", "RELEASED", reference);
     }
-    case "MARK_REFUNDABLE": {
-      if (record.status !== "FUNDED") throw new JobTransitionError("INVALID_TRANSITION", "Only an undelivered funded job can become refundable.");
-      if (now <= Date.parse(record.agreement.deliveryDeadline)) throw new JobTransitionError("DEADLINE_NOT_REACHED", "The delivery deadline has not passed.");
-      next.refundableAt = command.at;
-      return transition("MARKED_REFUNDABLE", "REFUNDABLE");
-    }
     case "REFUND": {
-      if (record.status !== "REFUNDABLE") throw new JobTransitionError("INVALID_TRANSITION", "A job must be refundable before funds can be refunded.");
+      if (record.status !== "FUNDED") throw new JobTransitionError("INVALID_TRANSITION", "Only a funded job without delivery can be refunded.");
+      if (now <= Date.parse(record.agreement.deliveryDeadline)) throw new JobTransitionError("DEADLINE_NOT_REACHED", "The delivery deadline has not passed.");
       const reference = requireReference(command.transactionRef);
       next.refundedAt = command.at;
       return transition("REFUNDED", "REFUNDED", reference);
