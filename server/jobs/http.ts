@@ -436,6 +436,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       verified = verifyFundedSubmission(status, {
         jobId: record.agreement.jobId,
         termsHash: record.agreement.termsHash,
+        providerAgentId: record.agreement.providerAgentId,
         buyerAccount: record.agreement.buyerAccount,
         providerAccount: record.agreement.providerWallet,
         providerOwnerAccount: record.agreement.providerOwnerAccount,
