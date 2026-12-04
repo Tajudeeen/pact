@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Store } from "../server/store";
+import { decodeAccountAddress } from "../cloudflare/access-api.js";
 import { ConcordiumJobAuth } from "../server/jobs/auth";
 
 const account = "3kBx2h5Y2veb4hZgAJWPrr8RyQESKm5TjzF3ti1QQ4VSYLwK1G";
@@ -34,7 +35,7 @@ describe("ConcordiumJobAuth", () => {
   it("returns a portable public-key snapshot after verifying an account message", async () => {
     store = new Store(":memory:");
     const accountInfo = {
-      accountAddress: new Uint8Array(32).fill(1),
+      accountAddress: await decodeAccountAddress(account),
       accountThreshold: 1,
       credentials: new Map([[0, {
         threshold: 1,
@@ -49,7 +50,7 @@ describe("ConcordiumJobAuth", () => {
     const result = await auth.verifyAccountMessageWithSnapshot(account, "portable receipt message", { signature: "signed" });
     expect(result.valid).toBe(true);
     expect(result.snapshot).toMatchObject({
-      accountAddress: "01".repeat(32),
+      accountAddress: Buffer.from(await decodeAccountAddress(account)).toString("hex"),
       accountThreshold: 1,
       credentials: [{
         index: 0,
