@@ -27,7 +27,7 @@ export async function accessApi<T>(
   ) {
     throw new AccessApiError(
       "INVALID_ACCESS_PATH",
-      "Pact Access requests must use a same-origin API path.",
+      "Pact requests must use a same-origin API path.",
       0,
     );
   }
