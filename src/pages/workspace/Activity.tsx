@@ -4,6 +4,14 @@ import { Activity, Bot, CheckCircle2, CircleAlert, LoaderCircle, Plus, RefreshCw
 type WalletApi = {
   connect(): Promise<string>;
   signMessage(account: string, message: string): Promise<unknown>;
+  sendTransaction(
+    account: string,
+    type: number,
+    payload: Record<string, unknown>,
+    parameters: Record<string, unknown>,
+    schema: string,
+    schemaVersion?: number,
+  ): Promise<string>;
 };
 declare global {
   interface Window {
@@ -30,6 +38,8 @@ type Job = {
   status: string;
   createdAt: string;
   events: Array<{ type: string; at: string; reference?: string }>;
+  fundingSubmission?: { transactionHash: string; submittedAt: string };
+  fundingEvidence?: { transactionHash: string; blockHash: string; verifiedAt: string };
   ownerAuthorization?: {
     account: string;
     agentId: string;
@@ -98,11 +108,14 @@ export function ActivityPage() {
   const [providerLookup, setProviderLookup] = useState("");
   const [providerJobs, setProviderJobs] = useState<Job[]>([]);
   const [providerLoading, setProviderLoading] = useState(false);
+  const [escrowConfigured, setEscrowConfigured] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
+      const config = await request<{ configured: boolean }>("/jobs/escrow/config");
+      setEscrowConfigured(config.configured);
       const current = await request<Session>("/jobs/auth/session");
       setSession(current);
       if (current.authenticated) {
@@ -190,6 +203,76 @@ export function ActivityPage() {
     }
   }
 
+  async function confirmFunding(job: Job, transactionHash: string) {
+    const result = await request<{ status: "pending" | "verified"; job?: Job }>(
+      `/jobs/${encodeURIComponent(job.agreement.jobId)}/funding/confirm`,
+      {
+        method: "POST",
+        body: JSON.stringify({ transactionHash }),
+      },
+    );
+    await refresh();
+    if (result.status === "verified") {
+      setNotice(`Funding verified on Concordium. Transaction ${transactionHash.slice(0, 12)}…`);
+    } else {
+      setNotice("The funding transaction has been submitted. Pact is waiting for Concordium finality. Verify it again shortly.");
+    }
+  }
+
+  async function fundJob(job: Job) {
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      if (!escrowConfigured) throw new Error("The Concordium escrow contract is not configured on this deployment yet.");
+      if (!session.account || session.account !== job.agreement.buyerAccount)
+        throw new Error("Connect the buyer account that created this agreement before funding.");
+      const wallet = window.concordium;
+      if (!wallet?.sendTransaction) throw new Error("This Concordium Wallet version does not support smart-contract transactions.");
+      const prepared = await request<{
+        contract: { index: string; subindex: string };
+        schemaBase64: string;
+        amountMicroCcd: string;
+        parameters: Record<string, unknown>;
+      }>(`/jobs/${encodeURIComponent(job.agreement.jobId)}/funding/prepare`, { method: "POST" });
+      const transactionHash = await wallet.sendTransaction(
+        session.account,
+        2,
+        {
+          amount: { "@type": "ccd_ccd_amount", value: prepared.amountMicroCcd },
+          address: {
+            "@type": "ccd_contract_address",
+            value: { index: prepared.contract.index, subindex: prepared.contract.subindex },
+          },
+          receiveName: { "@type": "ccd_receive_name", value: "pact_escrow.fund" },
+          maxContractExecutionEnergy: { "@type": "ccd_energy", value: "50000" },
+        },
+        prepared.parameters,
+        prepared.schemaBase64,
+        1,
+      );
+      await confirmFunding(job, transactionHash);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The escrow funding transaction could not be submitted.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function verifyFunding(job: Job) {
+    if (!job.fundingSubmission?.transactionHash) return;
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      await confirmFunding(job, job.fundingSubmission.transactionHash);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Funding verification failed.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
   async function logout() {
     setWorking(true);
     try {
@@ -243,7 +326,7 @@ export function ActivityPage() {
           <h1>Jobs</h1>
           <p>Create fixed-price agreements and inspect the records tied to your Concordium account.</p>
         </div>
-        <span className="workspace-readonly-pill">ESCROW ACTIONS NOT YET ENABLED</span>
+        <span className="workspace-readonly-pill">{escrowConfigured ? "CONCORDIUM TESTNET ESCROW READY" : "ESCROW CONTRACT NOT CONFIGURED"}</span>
       </div>
 
       <section className="workspace-panel">
@@ -295,6 +378,17 @@ export function ActivityPage() {
               <div className="workspace-job-meta"><span>job {short(job.agreement.jobId)}</span><span>provider {short(job.agreement.providerAgentId)}</span><span>delivery by {new Date(job.agreement.deliveryDeadline).toLocaleString()}</span></div>
               <div className="workspace-job-hash"><small>TERMS HASH</small><code>{job.agreement.termsHash}</code></div>
               <div className={job.ownerAuthorization ? "workspace-payment-state is-enabled" : "workspace-payment-state is-disabled"}><i/>{job.ownerAuthorization ? "Provider owner authorization verified" : "Awaiting provider owner authorization"}</div>
+              {job.status === "CREATED" && job.ownerAuthorization && (
+                <div className="workspace-job-actions">
+                  {job.fundingSubmission
+                    ? <button className="workspace-primary-button" type="button" disabled={working} onClick={() => verifyFunding(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <RefreshCw size={15}/>} Verify funding transaction</button>
+                    : <button className="workspace-primary-button" type="button" disabled={working || !escrowConfigured} onClick={() => fundJob(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <Wallet size={15}/>} Fund escrow</button>}
+                </div>
+              )}
+              {job.status === "FUNDED" && job.fundingEvidence && (
+                <div className="workspace-payment-state is-enabled"><i/> Funding finalized on Concordium · {short(job.fundingEvidence.transactionHash)}</div>
+              )}
+              {!escrowConfigured && job.status === "CREATED" && <small className="workspace-muted">The escrow contract address and module schema must be configured before this job can be funded.</small>}
               <div className="workspace-job-events">{job.events.length ? job.events.map((item, index) => <span key={index}>{item.type} · {new Date(item.at).toLocaleString()}</span>) : <span>Agreement created · awaiting job-bound owner authorization and escrow funding</span>}</div>
             </article>
           ))}</div>}
