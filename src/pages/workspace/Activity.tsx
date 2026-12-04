@@ -59,6 +59,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return payload;
 }
 
+function ccdToAtomic(value: string): string {
+  const match = /^(\\d+)(?:\\.(\\d{1,6}))?$/.exec(value.trim());
+  if (!match) throw new Error("Enter a valid CCD amount with up to six decimal places.");
+  const whole = BigInt(match[1]!);
+  const fraction = BigInt((match[2] ?? "").padEnd(6, "0") || "0");
+  const atomic = whole * 1_000_000n + fraction;
+  if (atomic <= 0n || atomic > 18_446_744_073_709_551_615n)
+    throw new Error("CCD amount is outside the supported contract range.");
+  return atomic.toString();
+}
+
 function formatAmount(value: string) {
   const amount = BigInt(value);
   const whole = amount / 1_000_000n;
@@ -199,9 +210,7 @@ export function ActivityPage() {
     setError("");
     setNotice("");
     try {
-      const amountAtomic = (Number(amountCcd) * 1_000_000).toFixed(0);
-      if (!Number.isFinite(Number(amountCcd)) || Number(amountCcd) <= 0 || !/^\d+$/.test(amountAtomic))
-        throw new Error("Enter a valid positive CCD amount with up to six decimal places.");
+      const amountAtomic = ccdToAtomic(amountCcd);
       const now = Date.now();
       const result = await request<{ job: Job }>("/jobs", {
         method: "POST",
