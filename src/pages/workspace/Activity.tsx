@@ -30,6 +30,14 @@ type Job = {
   status: string;
   createdAt: string;
   events: Array<{ type: string; at: string; reference?: string }>;
+  ownerAuthorization?: {
+    account: string;
+    agentId: string;
+    providerWallet: string;
+    termsHash: string;
+    verifiedAt: string;
+    challengeId: string;
+  };
 };
 
 type Session = { authenticated: boolean; account: string | null };
