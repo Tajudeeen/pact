@@ -7,6 +7,8 @@ import { PactService } from "../server/service";
 import { createApp } from "../server/app";
 import { ConcordiumJobAuth } from "../server/jobs/auth";
 import { ConcordiumWalletProxy } from "../server/jobs/concordium-chain";
+import { SqlJobRepository } from "../server/jobs/repository";
+import { reconcilePendingJobSubmissions } from "../server/jobs/reconciliation";
 import { ConcordiumMcpAgentResolver } from "../server/access/concordium-registry-mcp";
 // @ts-ignore The JS module is shared with the separately bundled Pact Access Worker.
 import { fetchConcordiumAccountInfo, verifyConcordiumMessageSignature } from "./access-api";
@@ -100,8 +102,12 @@ export class PactLane extends DurableObject<Cloudflare.Env> {
     }
     return this.service;
   }
+  private hasPendingJobSubmissions() {
+    if (!/^\\d+$/.test(this.env.PACT_ESCROW_CONTRACT_INDEX || "")) return false;
+    return new SqlJobRepository(this.store).listPendingSubmissions(1).length > 0;
+  }
   private needsAlarm() {
-    return this.store
+    return this.hasPendingJobSubmissions() || this.store
       .list<Intent>("intent")
       .some((i) =>
         i.mode === "testnet"
@@ -119,6 +125,7 @@ export class PactLane extends DurableObject<Cloudflare.Env> {
           ? !terminal.has(i.state)
           : ["reserved", "submitted", "unknown"].includes(i.state),
       );
+      const jobsPending = this.hasPendingJobSubmissions();
       const retry = intents
         .filter(
           (i) =>
@@ -129,7 +136,9 @@ export class PactLane extends DurableObject<Cloudflare.Env> {
         .map((i) => i.accountingRetryAt ?? Date.now() + 1000);
       const next = active
         ? Date.now() + 1000
-        : Math.max(Date.now() + 1000, Math.min(...retry));
+        : jobsPending
+          ? Date.now() + 15_000
+          : Math.max(Date.now() + 1000, Math.min(...retry));
       if (current === null || current > next || (!active && current < next))
         await this.ctx.storage.setAlarm(next);
     } else {
@@ -187,9 +196,27 @@ export class PactLane extends DurableObject<Cloudflare.Env> {
     return this.exclusive(async () => {
       const service = this.getService();
       // Arm the next wakeup before network I/O, so a crash cannot strand work.
-      if (this.needsAlarm()) await this.ctx.storage.setAlarm(Date.now() + 1000);
+      if (this.needsAlarm()) {
+        const hasActiveIntent = this.store.list<Intent>("intent").some((i) =>
+          i.mode === "testnet"
+            ? !terminal.has(i.state)
+            : ["reserved", "submitted", "unknown"].includes(i.state),
+        );
+        await this.ctx.storage.setAlarm(Date.now() + (hasActiveIntent ? 1000 : 15_000));
+      }
       try {
         await service.tick();
+        if (this.hasPendingJobSubmissions()) {
+          const index = this.env.PACT_ESCROW_CONTRACT_INDEX;
+          const subindex = this.env.PACT_ESCROW_CONTRACT_SUBINDEX || "0";
+          await reconcilePendingJobSubmissions(
+            new SqlJobRepository(this.store),
+            this.jobChain,
+            { index, subindex },
+            () => new Date(),
+            (jobId, stage, error) => console.error("Pact job reconciliation failed", { jobId, stage, error }),
+          );
+        }
       } finally {
         await this.schedule();
       }
