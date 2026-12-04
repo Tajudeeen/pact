@@ -221,7 +221,7 @@ fn deliver(
         job_id: params.job_id,
         output_digest: params.output_digest,
         delivered_at_ms: now,
-    })?;
+    }).map_err(|_| ContractError::EventLogFailed)?;
     Ok(())
 }
 
@@ -257,7 +257,7 @@ fn accept(
         provider: job.provider,
         amount: job.amount,
         automatic: false,
-    })?;
+    }).map_err(|_| ContractError::EventLogFailed)?;
     Ok(())
 }
 
@@ -283,7 +283,7 @@ fn auto_release(
     let acceptance_deadline = job.delivered_at_ms.saturating_add(job.acceptance_window_ms);
     ensure!(now > acceptance_deadline, ContractError::AcceptanceWindowStillOpen);
 
-    host.invoke_transfer(&job.provider, job.amount)?;
+    host.invoke_transfer(&job.provider, job.amount).map_err(|_| ContractError::TransferFailed)?;
     let mut settled = job;
     settled.status = JobStatus::Released;
     host.state_mut().jobs.insert(params.job_id, settled);
@@ -293,7 +293,7 @@ fn auto_release(
         provider: job.provider,
         amount: job.amount,
         automatic: true,
-    })?;
+    }).map_err(|_| ContractError::EventLogFailed)?;
     Ok(())
 }
 
@@ -327,7 +327,7 @@ fn refund_undelivered(
         job_id: params.job_id,
         buyer: job.buyer,
         amount: job.amount,
-    })?;
+    }).map_err(|_| ContractError::EventLogFailed)?;
     Ok(())
 }
 
