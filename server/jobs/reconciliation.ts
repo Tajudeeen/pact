@@ -65,7 +65,6 @@ export async function reconcilePendingJobSubmissions(
     errors: [],
   };
   const records = repository.listPendingSubmissions(200);
-  const recordById = new Map(records.map((record) => [record.agreement.jobId, record]));
 
   for (const initial of records) {
     result.inspected++;
