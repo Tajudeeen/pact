@@ -136,6 +136,18 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     });
   }
 
+  app.get("/api/jobs/escrow/config", (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json({
+      network: "concordium-testnet",
+      asset: "CCD",
+      configured: Boolean(deps.escrow?.contract.index && deps.escrow?.schemaBase64),
+      contract: deps.escrow?.contract.index
+        ? deps.escrow.contract
+        : null,
+    });
+  });
+
   app.get("/api/jobs", async (c) => {
     const principal = await requirePrincipal(c.req.raw);
     return c.json({ jobs: repository.listForBuyer(principal.account, safeLimit(c.req.query("limit"))) });
