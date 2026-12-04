@@ -312,6 +312,178 @@ export function ActivityPage() {
     }
   }
 
+  async function signDeliveryReceipt(job: Job) {
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      if (!session.account || session.account !== job.agreement.providerOwnerAccount)
+        throw new Error("Connect the verified CIS-8004 provider owner account before signing delivery evidence.");
+      const wallet = window.concordium;
+      if (!wallet) throw new Error("Concordium Wallet for Web was not detected.");
+      const outputUri = deliveryUris[job.agreement.jobId]?.trim();
+      const outputDigest = deliveryDigests[job.agreement.jobId]?.trim();
+      if (!outputUri || !outputDigest) throw new Error("Enter the HTTPS deliverable URL and its SHA-256 digest.");
+      const challenge = await request<{ challengeId: string; message: string }>(
+        `/jobs/${encodeURIComponent(job.agreement.jobId)}/delivery/receipt/challenge`,
+        { method: "POST", body: JSON.stringify({ outputUri, outputDigest }) },
+      );
+      const signature = await wallet.signMessage(session.account, challenge.message);
+      await request(
+        `/jobs/${encodeURIComponent(job.agreement.jobId)}/delivery/receipt/verify`,
+        { method: "POST", body: JSON.stringify({ challengeId: challenge.challengeId, signature }) },
+      );
+      setNotice("Provider-signed delivery receipt verified. Submit the delivery transaction to commit its digest on-chain.");
+      await refresh();
+      await reloadProviderJobs();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The delivery receipt could not be signed.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function confirmDelivery(job: Job, transactionHash: string) {
+    const result = await request<{ status: "pending" | "verified" }>(
+      `/jobs/${encodeURIComponent(job.agreement.jobId)}/delivery/confirm`,
+      { method: "POST", body: JSON.stringify({ transactionHash }) },
+    );
+    await refresh();
+    await reloadProviderJobs();
+    setNotice(result.status === "verified"
+      ? `Delivery verified on Concordium. Transaction ${transactionHash.slice(0, 12)}…`
+      : "The delivery transaction was submitted. Pact is waiting for Concordium finality.");
+  }
+
+  async function submitDelivery(job: Job) {
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      if (!session.account) throw new Error("Connect the provider owner or registered payout wallet first.");
+      const prepared = await request<PreparedEscrowCall>(
+        `/jobs/${encodeURIComponent(job.agreement.jobId)}/delivery/prepare`,
+        { method: "POST" },
+      );
+      const transactionHash = await sendEscrowUpdate(session.account, prepared, escrowGenesisHash);
+      await confirmDelivery(job, transactionHash);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The delivery transaction could not be submitted.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function verifyDelivery(job: Job) {
+    if (!job.deliverySubmission?.transactionHash) return;
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      await confirmDelivery(job, job.deliverySubmission.transactionHash);
+    } catch (cause) {
+      await refresh();
+      await reloadProviderJobs();
+      setError(cause instanceof Error ? cause.message : "Delivery verification failed.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function confirmSettlement(job: Job, transactionHash: string, mode: "accept" | "auto_release") {
+    const result = await request<{ status: "pending" | "verified" }>(
+      `/jobs/${encodeURIComponent(job.agreement.jobId)}/settlement/confirm`,
+      { method: "POST", body: JSON.stringify({ transactionHash, mode }) },
+    );
+    await refresh();
+    await reloadProviderJobs();
+    setNotice(result.status === "verified"
+      ? `Escrow settlement verified on Concordium. Transaction ${transactionHash.slice(0, 12)}…`
+      : "The settlement transaction was submitted. Pact is waiting for Concordium finality.");
+  }
+
+  async function settleJob(job: Job) {
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      if (!session.account) throw new Error("Connect a Concordium account before settling this job.");
+      const prepared = await request<PreparedEscrowCall & { mode: "accept" | "auto_release" }>(
+        `/jobs/${encodeURIComponent(job.agreement.jobId)}/settlement/prepare`,
+        { method: "POST" },
+      );
+      const transactionHash = await sendEscrowUpdate(session.account, prepared, escrowGenesisHash);
+      await confirmSettlement(job, transactionHash, prepared.mode);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The settlement transaction could not be submitted.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function verifySettlement(job: Job) {
+    if (!job.settlementSubmission?.transactionHash) return;
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      await confirmSettlement(job, job.settlementSubmission.transactionHash, job.settlementSubmission.mode);
+    } catch (cause) {
+      await refresh();
+      await reloadProviderJobs();
+      setError(cause instanceof Error ? cause.message : "Settlement verification failed.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function confirmRefund(job: Job, transactionHash: string) {
+    const result = await request<{ status: "pending" | "verified" }>(
+      `/jobs/${encodeURIComponent(job.agreement.jobId)}/refund/confirm`,
+      { method: "POST", body: JSON.stringify({ transactionHash }) },
+    );
+    await refresh();
+    await reloadProviderJobs();
+    setNotice(result.status === "verified"
+      ? `Undelivered-job refund verified on Concordium. Transaction ${transactionHash.slice(0, 12)}…`
+      : "The refund transaction was submitted. Pact is waiting for Concordium finality.");
+  }
+
+  async function refundJob(job: Job) {
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      if (!session.account || session.account !== job.agreement.buyerAccount)
+        throw new Error("Connect the buyer account that funded this job before requesting a refund.");
+      const prepared = await request<PreparedEscrowCall>(
+        `/jobs/${encodeURIComponent(job.agreement.jobId)}/refund/prepare`,
+        { method: "POST" },
+      );
+      const transactionHash = await sendEscrowUpdate(session.account, prepared, escrowGenesisHash);
+      await confirmRefund(job, transactionHash);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The refund transaction could not be submitted.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function verifyRefund(job: Job) {
+    if (!job.refundSubmission?.transactionHash) return;
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      await confirmRefund(job, job.refundSubmission.transactionHash);
+    } catch (cause) {
+      await refresh();
+      setError(cause instanceof Error ? cause.message : "Refund verification failed.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
   async function logout() {
     setWorking(true);
     try {
