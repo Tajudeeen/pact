@@ -56,7 +56,7 @@ Effects:
 
 Preconditions:
 - State is FUNDED.
-- Caller is the registered provider or presents a valid provider signature.
+- Caller is the fixed provider payout account recorded at funding.
 - Delivery is before the deadline.
 - Receipt commits to the exact job ID and terms hash.
 
@@ -121,10 +121,12 @@ x402 is a payment request and payment proof/settlement protocol. It does not by 
 ## Test matrix
 
 - Exact valid funding succeeds.
-- Wrong buyer, provider, asset, amount, network, or terms hash fails.
+- Wrong buyer or provider caller fails.
+- Attached CCD amount that differs from the committed microCCD amount fails.
+- Non-native-CCD funding is impossible because the first release accepts only native CCD.
 - Duplicate funding fails without additional transfer.
 - Delivery before funding fails.
-- Wrong provider signature fails.
+- A caller other than the fixed provider payout account cannot deliver.
 - Delivery after deadline fails.
 - Buyer acceptance before delivery fails.
 - Non-buyer acceptance fails.
