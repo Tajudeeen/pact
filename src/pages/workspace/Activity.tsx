@@ -38,9 +38,17 @@ type Job = {
   };
   status: string;
   createdAt: string;
+  acceptanceDeadline?: string;
   events: Array<{ type: string; at: string; reference?: string }>;
   fundingSubmission?: { transactionHash: string; submittedAt: string };
   fundingEvidence?: { transactionHash: string; blockHash: string; verifiedAt: string };
+  deliveryReceipt?: { outputUri: string; outputDigest: string; providerOwnerAccount: string; signedAt: string };
+  deliverySubmission?: { transactionHash: string; submittedAt: string };
+  deliveryEvidence?: { transactionHash: string; blockHash: string; verifiedAt: string };
+  settlementSubmission?: { transactionHash: string; submittedAt: string; mode: "accept" | "auto_release" };
+  settlementEvidence?: { transactionHash: string; blockHash: string; verifiedAt: string };
+  refundSubmission?: { transactionHash: string; submittedAt: string };
+  refundEvidence?: { transactionHash: string; blockHash: string; verifiedAt: string };
   ownerAuthorization?: {
     account: string;
     agentId: string;
@@ -53,6 +61,13 @@ type Job = {
 
 type Session = { authenticated: boolean; account: string | null };
 type ApiError = { code?: string; message?: string };
+type PreparedEscrowCall = {
+  contract: { index: string; subindex: string };
+  schemaBase64: string;
+  amountMicroCcd: string;
+  receiveName: string;
+  parameters: Record<string, unknown>;
+};
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, {
@@ -111,6 +126,8 @@ export function ActivityPage() {
   const [providerLoading, setProviderLoading] = useState(false);
   const [escrowConfigured, setEscrowConfigured] = useState(false);
   const [escrowGenesisHash, setEscrowGenesisHash] = useState("");
+  const [deliveryUris, setDeliveryUris] = useState<Record<string, string>>({});
+  const [deliveryDigests, setDeliveryDigests] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
     setLoading(true);
