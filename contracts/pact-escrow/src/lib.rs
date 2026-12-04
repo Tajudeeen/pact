@@ -10,6 +10,7 @@ pub struct FundParams {
     pub terms_hash: [u8; 32],
     pub provider_agent_hash: [u8; 32],
     pub provider: AccountAddress,
+    pub amount_micro_ccd: u64,
     pub funding_deadline_ms: u64,
     pub delivery_deadline_ms: u64,
     pub acceptance_window_ms: u64,
@@ -159,7 +160,10 @@ fn fund(
     let params: FundParams = ctx.parameter_cursor().get()?;
     let now = ctx.metadata().slot_time().timestamp_millis();
 
-    ensure!(amount > Amount::zero(), ContractError::InvalidAmount);
+    ensure!(
+        amount > Amount::zero() && amount.micro_ccd() == params.amount_micro_ccd,
+        ContractError::InvalidAmount
+    );
     ensure!(params.job_id != [0u8; 32], ContractError::InvalidCommitment);
     ensure!(params.terms_hash != [0u8; 32], ContractError::InvalidCommitment);
     ensure!(params.provider_agent_hash != [0u8; 32], ContractError::InvalidCommitment);
