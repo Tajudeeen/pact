@@ -14,6 +14,12 @@ export interface ConcordiumUpdateTrace {
   events?: string[];
 }
 
+export interface ConcordiumBlockInfo {
+  blockHash: string;
+  blockSlotTime: string;
+  finalized: boolean;
+}
+
 export interface ConcordiumSubmissionStatus {
   status: "absent" | "received" | "committed" | "finalized" | string;
   outcome?: "success" | "reject" | "ambiguous" | string;
@@ -449,6 +455,31 @@ export class ConcordiumWalletProxy {
     if (!/^[0-9a-f]{64}$/.test(genesisHash))
       throw new Error("Concordium Wallet Proxy returned an invalid genesis hash.");
     return genesisHash;
+  }
+
+  async blockInfo(blockHash: string): Promise<ConcordiumBlockInfo> {
+    if (!/^[0-9a-f]{64}$/i.test(blockHash))
+      throw new Error("A valid Concordium block hash is required.");
+    const response = await this.fetcher(
+      `${this.baseUrl.replace(/\/$/, "")}/v0/blockInfo/${blockHash.toLowerCase()}`,
+      { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10_000) },
+    );
+    if (!response.ok) throw new Error(`Concordium Wallet Proxy returned ${response.status} for block info.`);
+    const payload: unknown = await response.json();
+    if (
+      !payload ||
+      typeof payload !== "object" ||
+      typeof (payload as { blockHash?: unknown }).blockHash !== "string" ||
+      typeof (payload as { blockSlotTime?: unknown }).blockSlotTime !== "string" ||
+      typeof (payload as { finalized?: unknown }).finalized !== "boolean"
+    ) throw new Error("Concordium Wallet Proxy returned malformed block information.");
+    const block = payload as ConcordiumBlockInfo;
+    if (
+      block.blockHash.toLowerCase() !== blockHash.toLowerCase() ||
+      !Number.isFinite(Date.parse(block.blockSlotTime)) ||
+      !block.finalized
+    ) throw new Error("The transaction block is not finalized or does not match its block reference.");
+    return block;
   }
 
   async submissionStatus(transactionHash: string): Promise<ConcordiumSubmissionStatus> {
