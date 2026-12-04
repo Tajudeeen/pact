@@ -110,6 +110,24 @@ No staking, slashing, multi-jury arbitration, multi-chain reputation aggregation
 
 On-chain contract state is authoritative for escrow balances and settlement. Backend and frontend state must never be able to mark funds as released without chain-confirmed evidence.
 
+## Portable job evidence
+
+After a provider-signed delivery receipt and finalized delivery transaction exist, Pact exposes a shareable evidence bundle at `GET /api/evidence/:jobId`. Refunded jobs expose their funding and refund evidence through the same route.
+
+Save the JSON response and verify it independently:
+
+```bash
+pnpm verify:evidence ./pact-evidence.json
+```
+
+To also download the HTTPS deliverable and hash its bytes against the signed SHA-256 digest:
+
+```bash
+pnpm verify:evidence ./pact-evidence.json --check-deliverable
+```
+
+The evidence bundle contains public Concordium account addresses, transaction references, the provider-owner signature, public credential keys, and the signed deliverable URL. Share it only when those details are intended to be public.
+
 ## Development
 
 ```bash
