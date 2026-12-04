@@ -190,8 +190,17 @@ export class SqlJobRepository {
       }
 
       const current = JSON.parse(row.state_json) as JobRecord;
-      if (!evidence || !/^[0-9a-f]{64}$/i.test(evidence.transactionHash) || !/^[0-9a-f]{64}$/i.test(evidence.blockHash))
-        throw new JobRepositoryConflict("A finalized, independently verified Concordium transaction is required.");
+      if (
+        !evidence ||
+        !/^[0-9a-f]{64}$/i.test(evidence.transactionHash) ||
+        !/^[0-9a-f]{64}$/i.test(evidence.blockHash) ||
+        !/^[0-9a-f]+$/i.test(evidence.eventHex) ||
+        !/^\d+$/.test(evidence.contract.index) ||
+        !/^\d+$/.test(evidence.contract.subindex) ||
+        !Number.isFinite(Date.parse(evidence.verifiedAt))
+      ) throw new JobRepositoryConflict("A finalized, independently verified Concordium transaction is required.");
+      if ("transactionRef" in command && command.transactionRef.toLowerCase() !== evidence.transactionHash.toLowerCase())
+        throw new JobRepositoryConflict("The transaction reference does not match the verified chain evidence.");
       const expectedEntrypoint = command.type === "FUND"
         ? "pact_escrow.fund"
         : command.type === "DELIVER"
