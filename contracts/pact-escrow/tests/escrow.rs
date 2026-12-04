@@ -1,5 +1,6 @@
 use concordium_smart_contract_testing::*;
-use pact_escrow::{DeliverParams, FundParams, JobParams, JobStatus};
+use concordium_std::Serial;
+use pact_escrow::{DeliverParams, FundParams, JobParams};
 
 const BUYER: AccountAddress = AccountAddress([1u8; 32]);
 const PROVIDER: AccountAddress = AccountAddress([2u8; 32]);
