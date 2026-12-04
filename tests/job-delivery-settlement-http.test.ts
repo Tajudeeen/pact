@@ -107,6 +107,7 @@ function makeJob(input: {
   let blockSlotTime = "2026-12-04T12:30:00.000Z";
 
   const auth = {
+    resolve: async () => ({ account: currentAccount }),
     verifyAccountMessageWithSnapshot: async (account: string, message: string, signature: unknown) => ({
       valid: account === owner && message.includes("pact-trustbond-delivery-receipt") && Boolean(signature),
       snapshot: {
