@@ -8,50 +8,30 @@ afterEach(cleanup);
 
 describe("Pact agent-work routes", () => {
   it("redirects /app to the workspace overview", async () => {
-    render(
-      <MemoryRouter initialEntries={["/app"]}>
-        <App />
-      </MemoryRouter>,
-    );
+    render(<MemoryRouter initialEntries={["/app"]}><App /></MemoryRouter>);
     expect(await screen.findByRole("heading", { name: "Workspace" })).toBeDefined();
     expect(screen.getByRole("navigation", { name: "Workspace navigation" })).toBeDefined();
   });
 
   it.each([
     ["/app/agents", "Agents"],
-    ["/app/verification", "Owner proof"],
-    ["/app/payments", "Settlement"],
-    ["/app/activity", "Work history"],
-    ["/app/evidence", "Evidence"],
+    ["/app/verification", "Identity"],
+    ["/app/payments", "Escrow"],
+    ["/app/activity", "Jobs"],
+    ["/app/evidence", "Build evidence"],
     ["/app/settings", "Settings"],
   ])("renders the %s workspace route", async (path, heading) => {
-    render(
-      <MemoryRouter initialEntries={[path]}>
-        <App />
-      </MemoryRouter>,
-    );
+    render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
     expect(await screen.findByRole("heading", { name: heading })).toBeDefined();
-    if (path === "/app/verification")
-      expect(screen.getByLabelText("CIS-8004 buyer agent ID")).toBeDefined();
   });
 
-  it("routes the legacy evidence URL to the audit activity page", async () => {
-    render(
-      <MemoryRouter initialEntries={["/evidence"]}>
-        <App />
-      </MemoryRouter>,
-    );
-    expect(await screen.findByRole("heading", { name: "Work history" })).toBeDefined();
+  it("routes the legacy evidence URL to the current jobs and evidence page", async () => {
+    render(<MemoryRouter initialEntries={["/evidence"]}><App /></MemoryRouter>);
+    expect(await screen.findByRole("heading", { name: "Jobs" })).toBeDefined();
   });
 
   it("keeps unknown public routes on the public homepage", async () => {
-    render(
-      <MemoryRouter initialEntries={["/unknown"]}>
-        <App />
-      </MemoryRouter>,
-    );
-    expect(
-      await screen.findByRole("heading", { name: /agents can do the work/i }),
-    ).toBeDefined();
+    render(<MemoryRouter initialEntries={["/unknown"]}><App /></MemoryRouter>);
+    expect(await screen.findByRole("heading", { name: /agents can do the work/i })).toBeDefined();
   });
 });

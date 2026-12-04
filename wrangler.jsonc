@@ -17,7 +17,7 @@
   ],
   "observability": { "enabled": true, "head_sampling_rate": 1 },
   "vars": {
-    "PACT_ORIGIN": "http://localhost:8788",
+    "PACT_ORIGIN": "http://localhost:5173",
     "PACT_TESTNET_TRADING": "false",
     "PACT_TESTNET_OWNER": "",
     "CONCORDIUM_AGENT_REGISTRY_INDEX": "12802",
@@ -33,9 +33,9 @@
         ],
       },
       "vars": {
-        "PACT_ORIGIN": "https://pact-testnet.tajudeenowoeteniyan.workers.dev",
-        "PACT_TESTNET_TRADING": "true",
-        "PACT_TESTNET_OWNER": "0x541291139b59570D1CD5D0E64df217b3F6efd7c8",
+        "PACT_ORIGIN": "https://pact-access.vercel.app",
+        "PACT_TESTNET_TRADING": "false",
+        "PACT_TESTNET_OWNER": "",
         "CONCORDIUM_AGENT_REGISTRY_INDEX": "12802",
         "CONCORDIUM_AGENT_REGISTRY_SUBINDEX": "0",
       },

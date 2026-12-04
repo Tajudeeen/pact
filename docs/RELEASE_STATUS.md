@@ -1,46 +1,43 @@
-# Pact Access release status
+# Pact release status
 
-Last checked: November 16, 2026
+Last reviewed: 4 December 2026
 
-## Production deployment
+## Current product
 
-- Frontend: https://pact-access.vercel.app
-- Main access Worker: pact-access-api on Cloudflare Workers Free
-- Facilitator Worker URL: https://pact-access-facilitator.tajudeenisah02.workers.dev
-- Database: Cloudflare D1, pact-access
-- Network: Concordium testnet
-- Registry: CIS-8004 contract 12802,0
+Pact is trust and conditional-settlement infrastructure for agent work. The first release is a single fixed-price job between one buyer and one provider agent on Concordium testnet, using native CCD escrow.
 
-The main access Worker is deployed. The facilitator URL is a small fail-closed placeholder. The full x402 facilitator implementation has not been deployed yet.
+## Current implementation
 
-## Verified
+- Frontend: React workspace with Concordium browser-wallet login, buyer job creation/listing, provider job inbox, and job-bound owner signing.
+- Identity foundation: CIS-8004 registry lookup, Agent Card validation, current owner and registered `agentWallet` resolution, and server-side Concordium account-signature verification.
+- Job domain: immutable agreement hashing and deterministic lifecycle transitions.
+- Persistence: SQL job repository using the shared RecordStore abstraction.
+- API: authenticated job creation, buyer/provider-scoped reads, one-time job-bound provider-owner challenges, server-side signature verification, replay rejection, and persisted authorization evidence.
+- Escrow: first-pass Rust contract at `contracts/pact-escrow`.
+- Contract verification: the dedicated escrow workflow has previously failed because of a malformed Rust test helper. The corrected test source is now included in PR #22. Check the latest escrow-contract Actions run before treating it as verified.
 
-- Main API health route reports status ok and storage ready.
-- Concordium testnet account info is retrieved through gRPC-Web.
-- The Worker verifies Ed25519 signatures against current account credential keys and account/key thresholds.
-- A synthetic invalid-signature production test returned HTTP 401 and produced a D1 audit row with blocked / invalid_signature. The signature bytes were not persisted.
-- The live registry re-check endpoint rejects the inspected invalid testnet badge with HTTP 403.
-- The owner challenge lasts 90 seconds. After a valid proof, the payment window lasts 12 minutes.
-- The main repository quality suite passed install, TypeScript, tests, and production build on the last completed run.
-- The facilitator package passed strict TypeScript and Wrangler bundling. The bundle is approximately 1.13 MiB uncompressed.
-- The live payment health endpoint reports x402: not-deployed and paymentsEnabled: false. The resource endpoint returns HTTP 503.
+## Not yet verified
 
-Build evidence:
-- Main quality run: https://github.com/Tajudeeen/pact/actions/runs/43872281570
-- Facilitator build run: https://github.com/Tajudeeen/pact/actions/runs/43872490418
+- Provider-owner authorization is implemented and tested at the API layer. It is not yet bound into a deployed contract call or rechecked by an on-chain contract.
+- The escrow contract has no published testnet deployment address.
+- No real testnet funding, delivery, acceptance, timeout release, or refund has been demonstrated.
+- x402 is not an escrow implementation. A direct x402 payout to a provider must not be described as conditional escrow.
+- Signed portable delivery receipts and an independent receipt-verification API remain outstanding.
+- No end-to-end browser-to-chain job has been demonstrated. The browser flow currently stops after agreement creation and provider-owner authorization.
 
-## Still blocked
+## Authority boundaries
 
-- The GitHub repository does not yet contain the CLOUDFLARE_API_TOKEN Actions secret, so the final facilitator deployment step is skipped.
-- Seller payout account, fee sponsor account, sponsor private key, price, and resource-admin secret are unset.
-- The testnet badges inspected so far fail the official verifier. A valid active badge and Agent Card are still needed.
-- No real owner wallet proof, CCD payment transaction, CCDScan link, or protected resource delivery has been demonstrated.
-- Workers Free CPU usage for the actual x402 settlement path has not been measured with a live transaction. The 10 ms CPU cap is configured, but a real settlement must prove the implementation fits.
+| Claim | Required authority |
+| --- | --- |
+| Agent registration and current owner | Trusted Concordium CIS-8004 registry |
+| Owner account-key control | Server-verified, fresh, request-bound Concordium signature |
+| Agreed job terms | Canonical immutable agreement and terms hash |
+| Escrow balance and terminal settlement | Deployed Concordium contract state and finalized transaction |
+| Delivery | Provider-signed receipt and output digest/reference |
+| Workspace status | Presentation only, never a source of truth for funds |
 
-## Re-checking this document
-
-Run `pnpm run live:check` to re-verify the reachable items above (main Worker health, payment-health status) against the live deployment right now rather than trusting this date. It writes a timestamped report to `evidence/`. It cannot check anything requiring a wallet, a badge, or a payment; those still require the manual steps in `docs/PC_CHECKLIST.md`.
+D1 or SQLite may index job metadata and audit events. Neither is authoritative for escrow balances or settlement.
 
 ## Release gate
 
-Pact is not ready for a live paid-resource release or final hackathon demo. Keep the facilitator fail-closed until a valid agent badge, funded sponsor, seller payout account, real buyer agent, finalized payment, and exact resource delivery are verified end to end.
+Do not call Pact end-to-end or production-ready until the Wasm build and contract integration tests pass, the contract is deployed, all terminal settlement paths are demonstrated on testnet, job-bound authorization is enforced, and a third party can verify the receipt and chain state independently.

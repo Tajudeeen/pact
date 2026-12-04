@@ -63,6 +63,14 @@ export interface JobRecord {
   refundedAt?: string;
   deliveryDigest?: `0x${string}`;
   events: JobEvent[];
+  ownerAuthorization?: {
+    account: string;
+    agentId: string;
+    providerWallet: string;
+    termsHash: string;
+    verifiedAt: string;
+    challengeId: string;
+  };
 }
 
 export function createJobAgreement(input: unknown): JobAgreement {

@@ -39,6 +39,7 @@ jobs:
         run: |
           mkdir -p concordium-out
           cargo concordium test --out ./concordium-out/pact_escrow.wasm.v1
+          cargo concordium build --out ./concordium-out/pact_escrow.wasm.v1
 
       - name: Upload contract module
         uses: actions/upload-artifact@v4

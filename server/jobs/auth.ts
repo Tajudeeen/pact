@@ -75,6 +75,21 @@ export class ConcordiumJobAuth implements JobPrincipalResolver {
     return { account: row.address, token, expiresAt: new Date(expires).toISOString() };
   }
 
+  async verifyAccountMessage(account: string, message: string, signature: unknown): Promise<boolean> {
+    if (!validAccount(account) || message.length < 1 || message.length > 8000) return false;
+    let accountInfo: unknown;
+    try {
+      accountInfo = await this.accounts.getAccountInfo(account, TESTNET);
+    } catch {
+      throw new JobAuthError("CONCORDIUM_UNAVAILABLE", "Concordium account verification is temporarily unavailable.");
+    }
+    try {
+      return await this.signatures.verifyMessageSignature(message, signature, accountInfo);
+    } catch {
+      return false;
+    }
+  }
+
   async resolve(request: Request): Promise<JobPrincipal | null> {
     const token = this.readCookie(request.headers.get("cookie") ?? "");
     if (!token) return null;

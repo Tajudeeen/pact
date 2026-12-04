@@ -18,7 +18,7 @@ export function BrandSplash() {
         
       </div>
       <div className="access-splash-progress" aria-hidden="true"><span /></div>
-      <p>PROOF-GATED AGENT ACCESS</p>
+      <p>AGENT WORK · CONDITIONAL SETTLEMENT</p>
     </div>
   );
 }

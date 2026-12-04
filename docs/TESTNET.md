@@ -1,4 +1,4 @@
-> Legacy Pact Access reference: this document describes the previous proof-gated resource gateway and its operational setup. It is retained for code-history context only. The current product is agent-work trust and conditional settlement. See `docs/TRUSTBOND_PRODUCT_SPEC.md`, `docs/ESCROW_DESIGN.md`, and `docs/MIGRATION_STATUS.md` before implementing or making product claims.
+> Archived implementation reference. This document describes an earlier Pact trading or Pact Access workflow. It is retained for source-history and reusable-infrastructure context only. Do not use it as the current product specification, deployment runbook, or demo script. The current product is defined by `TRUSTBOND_PRODUCT_SPEC.md`, `PRODUCT_ARCHITECTURE.md`, `ESCROW_DESIGN.md`, `MIGRATION_STATUS.md`, and `RELEASE_STATUS.md`.
 
 > archived: this document describes the previous Somnia/dreamDEX perpetual-trading product. it is preserved as historical project context only and must not be used to operate Pact Access. the current product is the Concordium proof-gated access gateway. start with docs/PACT_ACCESS_SPEC.md, docs/INTEGRATION_DECISIONS.md, and docs/CLOUDFLARE_FREE_BACKEND.md.
 

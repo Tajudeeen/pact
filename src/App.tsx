@@ -17,7 +17,7 @@ function WorkspaceNotFound() {
       <section className="workspace-empty-state">
         <div className="workspace-eyebrow">404 / ROUTE NOT FOUND</div>
         <h2>This workspace route doesn't exist.</h2>
-        <p>Use the workspace navigation to open an available Pact Access section.</p>
+        <p>Use the workspace navigation to inspect Pact's agent-work trust and settlement foundations.</p>
         <Link className="workspace-back-link" to="/app/overview"><ArrowLeft size={15}/> Return to overview</Link>
       </section>
     </div>

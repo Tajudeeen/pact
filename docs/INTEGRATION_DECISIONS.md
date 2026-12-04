@@ -2,7 +2,7 @@
 
 # Pact Access integration decisions
 
-This document describes the current Concordium implementation. The previous Somnia/dreamDEX perps runtime is historical and is not used by Pact Access.
+This document records implementation decisions from the previous Pact Access resource-gateway product. Its registry and signature-verification details may inform reusable adapters, but its x402 resource flow is not the current Pact product.
 
 ## 1. Product boundary
 

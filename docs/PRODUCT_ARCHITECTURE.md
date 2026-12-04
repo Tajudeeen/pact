@@ -12,11 +12,11 @@
 
 | Route | Responsibility | Current source |
 | --- | --- | --- |
-| `/app/overview` | Service and integration readiness | Existing access Worker and facilitator health endpoints |
-| `/app/agents` | CIS-8004 registration and Agent Card lookup | Existing Concordium registry endpoint |
-| `/app/verification` | Current owner account-control proof | Existing challenge and proof endpoints |
-| `/app/payments` | x402 facilitator readiness and escrow implementation status | Existing payment-health endpoint plus explicit implementation status |
-| `/app/activity` | Job outcomes and portable work evidence | Not connected until the new receipt/event API exists |
+| `/app/overview` | Pact API and job API readiness | Worker health and authenticated job-session endpoint |
+| `/app/agents` | Provider CIS-8004 registration and Agent Card lookup | Trusted Concordium registry endpoint |
+| `/app/verification` | Identity foundation and job-bound authorization boundary | Registry binding plus existing signature-verification adapter. Job-bound authorization remains a release requirement |
+| `/app/payments` | Native-CCD escrow lifecycle and deployment status | Rust escrow contract source and release evidence |
+| `/app/activity` | Job records and portable work evidence | Authenticated job API exists. Signed receipt and independent evidence query remain outstanding |
 | `/app/evidence` | Reproducible claims, test commands, and known gaps | Repository and live endpoint checks |
 | `/app/settings` | Read-only network and deployment configuration | Build-time configuration |
 
@@ -26,10 +26,10 @@
 - Current registry owner and `agentWallet` binding.
 - One-use, short-lived owner challenge.
 - Server-side account-signature verification using fresh Concordium account credentials.
-- Cloudflare Worker and D1 operational infrastructure.
+- Cloudflare Worker and Durable Object SQLite operational infrastructure.
 - x402 Concordium facilitator source and buyer-agent example.
 
-These components were built for a protected-resource gateway. Reuse them behind explicit interfaces. Do not silently treat a successful owner proof or x402 payment as a completed escrow job.
+The registry and signature-verification components were first built for Pact Access. Reuse them behind explicit interfaces. Do not treat a standalone legacy owner proof or direct x402 payment as job authorization or escrow settlement.
 
 ## New protocol modules required
 

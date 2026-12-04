@@ -26,6 +26,16 @@ export class JobRepositoryConflict extends Error {
 export class SqlJobRepository {
   constructor(private readonly store: RecordStore) {
     store.db.exec(`
+      CREATE TABLE IF NOT EXISTS pact_job_owner_challenges (
+        id TEXT PRIMARY KEY,
+        job_id TEXT NOT NULL,
+        account TEXT NOT NULL,
+        message TEXT NOT NULL,
+        expires INTEGER NOT NULL,
+        consumed INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS pact_job_owner_challenges_expiry
+        ON pact_job_owner_challenges(expires);
       CREATE TABLE IF NOT EXISTS pact_jobs (
         job_id TEXT PRIMARY KEY,
         buyer_account TEXT NOT NULL,
@@ -97,6 +107,48 @@ export class SqlJobRepository {
       `SELECT state_json FROM pact_jobs WHERE ${column} = ? ORDER BY created_at DESC LIMIT ?`,
     ).all(value, safeLimit) as { state_json: string }[];
     return rows.map((row) => JSON.parse(row.state_json) as JobRecord);
+  }
+
+  createOwnerChallenge(input: { id: string; jobId: string; account: string; message: string; expires: number }) {
+    this.store.db.prepare(
+      "INSERT INTO pact_job_owner_challenges (id, job_id, account, message, expires) VALUES (?, ?, ?, ?, ?)",
+    ).run(input.id, input.jobId, input.account, input.message, input.expires);
+  }
+
+  getOwnerChallenge(id: string) {
+    return this.store.db.prepare(
+      "SELECT id, job_id, account, message, expires, consumed FROM pact_job_owner_challenges WHERE id=?",
+    ).get(id) as { id: string; job_id: string; account: string; message: string; expires: number; consumed: number } | undefined;
+  }
+
+  consumeOwnerChallenge(id: string, now: number): boolean {
+    const result = this.store.db.prepare(
+      "UPDATE pact_job_owner_challenges SET consumed=1 WHERE id=? AND expires>? AND consumed=0",
+    ).run(id, now);
+    return Number(result.changes) === 1;
+  }
+
+  attachOwnerAuthorization(jobId: string, authorization: NonNullable<JobRecord["ownerAuthorization"]>): JobRecord {
+    return this.store.atomic(() => {
+      const row = this.store.db.prepare(
+        "SELECT status, state_json FROM pact_jobs WHERE job_id=?",
+      ).get(jobId) as { status: JobStatus; state_json: string } | undefined;
+      if (!row) throw new JobRepositoryConflict("Job does not exist.");
+      if (row.status !== "CREATED") throw new JobRepositoryConflict("Owner authorization must be completed before funding.");
+      const current = JSON.parse(row.state_json) as JobRecord;
+      if (
+        authorization.account !== current.agreement.providerOwnerAccount ||
+        authorization.agentId !== current.agreement.providerAgentId ||
+        authorization.providerWallet !== current.agreement.providerWallet ||
+        authorization.termsHash !== current.agreement.termsHash
+      ) throw new JobRepositoryConflict("Owner authorization does not match the immutable job agreement.");
+      const next = { ...current, ownerAuthorization: authorization };
+      const result = this.store.db.prepare(
+        "UPDATE pact_jobs SET state_json=?, updated_at=? WHERE job_id=? AND status='CREATED' AND terms_hash=?",
+      ).run(JSON.stringify(next), authorization.verifiedAt, jobId, current.agreement.termsHash);
+      if (Number(result.changes) !== 1) throw new JobRepositoryConflict("Owner authorization lost its compare-and-set race.");
+      return next;
+    });
   }
 
   transition(jobId: string, expected: JobStatus, command: JobCommand): JobRecord {
