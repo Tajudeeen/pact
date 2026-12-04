@@ -174,6 +174,8 @@ fn fund(
     ensure!(params.job_id != [0u8; 32], ContractError::InvalidCommitment);
     ensure!(params.terms_hash != [0u8; 32], ContractError::InvalidCommitment);
     ensure!(params.provider_agent_hash != [0u8; 32], ContractError::InvalidCommitment);
+    ensure!(params.provider != AccountAddress([0u8; 32]), ContractError::InvalidCommitment);
+    ensure!(params.provider_owner != AccountAddress([0u8; 32]), ContractError::InvalidCommitment);
     ensure!(host.state().jobs.get(&params.job_id).is_none(), ContractError::JobAlreadyExists);
     ensure!(now <= params.funding_deadline_ms, ContractError::FundingDeadlinePassed);
     ensure!(params.funding_deadline_ms < params.delivery_deadline_ms, ContractError::InvalidDeadlines);
@@ -217,7 +219,8 @@ fn fund(
     Ok(())
 }
 
-/// Only the provider payout account can commit a delivery digest.
+/// The provider payout account or the job-bound owner account can commit a delivery digest.
+/// The owner binding is checked by Pact against the live CIS-8004 registry before funding.
 #[receive(
     contract = "pact_escrow",
     name = "deliver",
