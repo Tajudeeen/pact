@@ -2,7 +2,7 @@
 
 ## Status
 
-Design specification only. No Concordium escrow contract is currently deployed or claimed as implemented. Do not expose a "funded", "released", or "refunded" production state until the contract and transaction are independently verified.
+A first-pass Rust contract exists at `contracts/pact-escrow`, but it has not yet passed a Wasm build, integration tests, or testnet deployment. No production escrow capability is claimed. Do not expose a "funded", "released", or "refunded" production state until the deployed contract and transaction are independently verified.
 
 ## Design goal
 
@@ -34,7 +34,7 @@ The contract must store or verify a commitment to:
 - acceptance deadline;
 - protocol version.
 
-The funding call must reject duplicate job IDs, incorrect senders, incorrect asset/amount, expired terms, and unsupported networks.
+The funding call must reject duplicate job IDs, incorrect senders, incorrect native-CCD amount, expired terms, and unsupported networks. The first release accepts native CCD only. The backend must verify that the terms hash commits to the same buyer, provider, amount, deadlines, and agent registration supplied to the contract. The contract stores that commitment but does not independently recompute the backend's SHA-256 JSON encoding.
 
 ## Transitions
 
