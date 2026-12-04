@@ -687,6 +687,12 @@ export function ActivityPage() {
               {job.status === "DELIVERED" && job.deliveryEvidence && (
                 <div className="workspace-payment-state is-enabled"><i/> Delivery finalized · {short(job.deliveryEvidence.transactionHash)}</div>
               )}
+              {job.status === "RELEASED" && job.settlementEvidence && (
+                <div className="workspace-payment-state is-enabled"><i/> Provider payout finalized · {short(job.settlementEvidence.transactionHash)}</div>
+              )}
+              {job.status === "REFUNDED" && job.refundEvidence && (
+                <div className="workspace-payment-state is-enabled"><i/> Buyer refund finalized · {short(job.refundEvidence.transactionHash)}</div>
+              )}
               {job.status === "DELIVERED" && job.acceptanceDeadline && Date.now() > Date.parse(job.acceptanceDeadline) && (
                 <div className="workspace-job-actions">
                   {job.settlementSubmission?.mode === "auto_release"
