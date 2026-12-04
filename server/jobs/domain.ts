@@ -59,6 +59,17 @@ export interface JobChainEvidence {
   verifiedAt: string;
 }
 
+export interface JobDeliveryReceipt {
+  version: 1;
+  challengeId: string;
+  message: string;
+  signature: unknown;
+  outputUri: string;
+  outputDigest: string;
+  providerOwnerAccount: string;
+  signedAt: string;
+}
+
 export interface JobRecord {
   agreement: JobAgreement;
   status: JobStatus;
@@ -72,6 +83,8 @@ export interface JobRecord {
   events: JobEvent[];
   fundingSubmission?: { transactionHash: string; submittedAt: string };
   fundingEvidence?: JobChainEvidence;
+  deliverySubmission?: { transactionHash: string; submittedAt: string };
+  deliveryReceipt?: JobDeliveryReceipt;
   deliveryEvidence?: JobChainEvidence;
   settlementEvidence?: JobChainEvidence;
   refundEvidence?: JobChainEvidence;
