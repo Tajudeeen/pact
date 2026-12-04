@@ -7,7 +7,8 @@ const PROVIDER: AccountAddress = AccountAddress([2u8; 32]);
 const OUTSIDER: AccountAddress = AccountAddress([3u8; 32]);
 const JOB_ID: [u8; 32] = [9u8; 32];
 const CCD: Amount = Amount::from_micro_ccd(1_000_000);
-fn energy() -> Energy {\n    Energy::from(100_000)\n}
+fn energy() -> Energy {
+    Energy::from(100_000)\n}
 
 struct Fixture {
     chain: Chain,
