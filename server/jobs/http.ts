@@ -3,7 +3,6 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { RecordStore } from "../records";
 import type { Cis8004AgentResolver } from "../access/agent-registry-binding";
-import type { JobRecord } from "./domain";
 import { createJobAgreement } from "./domain";
 import { SqlJobRepository, JobRepositoryConflict } from "./repository";
 import { ConcordiumJobAuth, JobAuthError } from "./auth";
@@ -89,7 +88,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     app.post("/api/jobs/auth/verify", async (c) => {
       const parsed = z.object({
         challengeId: z.string().regex(/^[a-f0-9]{32}$/),
-        signature: z.unknown(),
+        signature: z.unknown().refine((value) => value !== undefined && value !== null),
       }).strict().safeParse(await c.req.json().catch(() => null));
       if (!parsed.success)
         return c.json({ code: "INVALID_INPUT", message: "A valid challenge ID and Concordium signature are required." }, 400);
