@@ -8,7 +8,7 @@ export interface ConcordiumContractAddress {
 export interface ConcordiumUpdateTrace {
   type: string;
   address?: { index: string | number; subindex: string | number };
-  instigator?: { type?: string; address?: string };
+  instigator?: { type?: string; address?: string } | string;
   amount?: string | number;
   receiveName?: string;
   events?: string[];
@@ -118,6 +118,10 @@ function decodeFundedEvent(eventHex: string) {
   return { jobIdHash, termsHash, buyer, provider, providerOwner, amountMicroCcd };
 }
 
+function instigatorAddress(value: ConcordiumUpdateTrace["instigator"]): string | undefined {
+  return typeof value === "string" ? value : value?.address;
+}
+
 function atomicAmount(value: string | number | undefined): string | null {
   if (typeof value === "string" && /^\d+$/.test(value)) return value;
   if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0)
@@ -156,8 +160,7 @@ export function verifyFundedSubmission(
   const matching = (submission.trace ?? []).filter((item) =>
     item.type === "updated" &&
     addressMatches(item.address, expectation.contract) &&
-    item.instigator?.type === "account" &&
-    item.instigator.address === expectation.buyerAccount &&
+    instigatorAddress(item.instigator) === expectation.buyerAccount &&
     item.receiveName === "pact_escrow.fund" &&
     atomicAmount(item.amount) === expectation.amountMicroCcd
   );
