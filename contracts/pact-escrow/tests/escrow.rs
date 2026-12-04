@@ -4,6 +4,7 @@ use pact_escrow::{DeliverParams, FundParams, JobParams};
 
 const BUYER: AccountAddress = AccountAddress([1u8; 32]);
 const PROVIDER: AccountAddress = AccountAddress([2u8; 32]);
+const PROVIDER_OWNER: AccountAddress = AccountAddress([6u8; 32]);
 const OUTSIDER: AccountAddress = AccountAddress([3u8; 32]);
 const JOB_ID: [u8; 32] = [9u8; 32];
 const CCD: Amount = Amount::from_micro_ccd(1_000_000);
@@ -18,7 +19,7 @@ struct Fixture {
 
 fn fixture() -> Fixture {
     let mut chain = Chain::new();
-    for address in [BUYER, PROVIDER, OUTSIDER] {
+    for address in [BUYER, PROVIDER, PROVIDER_OWNER, OUTSIDER] {
         chain.create_account(Account::new(address, Amount::from_ccd(1_000)));
     }
 
@@ -53,6 +54,7 @@ fn fund_params(job_id: [u8; 32]) -> FundParams {
         terms_hash: [4u8; 32],
         provider_agent_hash: [5u8; 32],
         provider: PROVIDER,
+        provider_owner: PROVIDER_OWNER,
         amount_micro_ccd: CCD.micro_ccd(),
         funding_deadline_ms: 1_000,
         delivery_deadline_ms: 2_000,
@@ -169,7 +171,7 @@ fn funding_rejects_wrong_amount_and_duplicate_job_id() {
 }
 
 #[test]
-fn only_provider_can_deliver_and_zero_digest_is_rejected() {
+fn only_provider_or_verified_owner_can_deliver_and_zero_digest_is_rejected() {
     let mut f = fixture();
     update(
         &mut f.chain,
@@ -206,6 +208,19 @@ fn only_provider_can_deliver_and_zero_digest_is_rejected() {
         Amount::zero(),
     )
     .is_err());
+
+    update(
+        &mut f.chain,
+        f.contract,
+        PROVIDER_OWNER,
+        "deliver",
+        &DeliverParams {
+            job_id: JOB_ID,
+            output_digest: [8u8; 32],
+        },
+        Amount::zero(),
+    )
+    .expect("verified provider owner can submit delivery");
 
     assert_eq!(f.chain.contract_balance(f.contract), Some(CCD));
 }
