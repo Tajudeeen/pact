@@ -138,6 +138,63 @@ describe("TrustBond escrow funding API", () => {
     }
   });
 
+  it("retains a briefly unindexed submission, then clears it if Concordium never sees it", async () => {
+    const store = new Store(":memory:");
+    let nowMs = Date.parse("2026-12-04T12:00:00.000Z");
+    const agreement = createJobAgreement({
+      jobId: "job_funding_absent_01",
+      buyerAccount: buyer,
+      providerAgentId: agentId,
+      providerOwnerAccount: owner,
+      providerWallet: wallet,
+      serviceDescription: "Produce a verified market research report.",
+      amountAtomic: "250000000",
+      asset: "CCD",
+      network: "concordium-testnet",
+      createdAt: "2026-12-04T10:00:00.000Z",
+      fundingDeadline: "2026-12-04T13:00:00.000Z",
+      deliveryDeadline: "2026-12-05T12:00:00.000Z",
+      acceptanceWindowSeconds: 3600,
+    });
+    const repository = new SqlJobRepository(store);
+    repository.create(agreement);
+    repository.attachOwnerAuthorization(agreement.jobId, {
+      account: owner,
+      agentId,
+      providerWallet: wallet,
+      termsHash: agreement.termsHash,
+      verifiedAt: "2026-12-04T11:00:00.000Z",
+      challengeId: "e".repeat(32),
+    });
+    const app = createJobHttpRoutes({
+      store,
+      principal: { resolve: async () => ({ account: buyer }) },
+      registry: { resolve: async () => resolved },
+      escrow: { contract: { index: "100", subindex: "0" }, schemaBase64: "c2NoZW1h" },
+      chain: { submissionStatus: async () => ({ status: "absent" }) },
+      now: () => new Date(nowMs),
+    });
+    try {
+      const path = `/api/jobs/${agreement.jobId}/funding/confirm`;
+      const init = {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ transactionHash: txHash }),
+      };
+      const first = await app.request(path, init);
+      expect(first.status).toBe(202);
+      expect(repository.get(agreement.jobId)?.fundingSubmission?.transactionHash).toBe(txHash);
+
+      nowMs += 121_000;
+      const second = await app.request(path, init);
+      expect(second.status).toBe(409);
+      expect(repository.get(agreement.jobId)?.fundingSubmission).toBeUndefined();
+      expect(repository.get(agreement.jobId)?.status).toBe("CREATED");
+    } finally {
+      store.close();
+    }
+  });
+
   it("keeps a submitted but unfinalized transaction out of the funded state", async () => {
     const store = new Store(":memory:");
     const agreement = createJobAgreement({
