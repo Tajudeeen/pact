@@ -83,7 +83,7 @@ No staking, slashing, multi-jury arbitration, multi-chain reputation aggregation
 - **Concordium:** agent registration, owner-account verification, and escrow settlement.
 - **Pact API:** job lifecycle, policy checks, payment coordination, receipts, and audit events.
 - **x402:** payment request and payment proof transport where supported by the chosen Concordium scheme.
-- **D1:** operational job state and sanitized audit metadata. D1 is not the source of truth for escrow balances.
+- **Cloudflare Durable Object SQLite:** operational job state and sanitized audit metadata, using the same `RecordStore` SQL adapter as the Node runtime. It is not the source of truth for escrow balances.
 - **Frontend:** agent profiles, job state, verification, settlement evidence, and reputation history.
 
 On-chain contract state is authoritative for escrow balances and settlement. Backend and frontend state must never be able to mark funds as released without chain-confirmed evidence.
