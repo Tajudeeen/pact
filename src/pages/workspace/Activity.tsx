@@ -107,6 +107,38 @@ function short(value: string) {
   return value.length > 18 ? `${value.slice(0, 9)}…${value.slice(-6)}` : value;
 }
 
+async function sendEscrowUpdate(
+  account: string,
+  prepared: PreparedEscrowCall,
+  expectedGenesisHash: string,
+): Promise<string> {
+  const wallet = window.concordium;
+  if (!wallet?.sendTransaction) throw new Error("This Concordium Wallet version does not support smart-contract transactions.");
+  if (!wallet.getSelectedChain) throw new Error("This Concordium Wallet version cannot confirm the selected network.");
+  const selectedGenesisHash = await wallet.getSelectedChain();
+  if (!selectedGenesisHash || !expectedGenesisHash || selectedGenesisHash.toLowerCase() !== expectedGenesisHash.toLowerCase())
+    throw new Error("Switch Concordium Wallet to the Pact Concordium testnet before sending this transaction.");
+  const parameters = { ...prepared.parameters };
+  if (prepared.receiveName === "pact_escrow.fund")
+    parameters.amount_micro_ccd = BigInt(prepared.amountMicroCcd);
+  return wallet.sendTransaction(
+    account,
+    2,
+    {
+      amount: { "@type": "ccd_ccd_amount", value: prepared.amountMicroCcd },
+      address: {
+        "@type": "ccd_contract_address",
+        value: { index: prepared.contract.index, subindex: prepared.contract.subindex },
+      },
+      receiveName: { "@type": "ccd_receive_name", value: prepared.receiveName },
+      maxContractExecutionEnergy: { "@type": "ccd_energy", value: "50000" },
+    },
+    parameters,
+    prepared.schemaBase64,
+    1,
+  );
+}
+
 export function ActivityPage() {
   const [session, setSession] = useState<Session>({ authenticated: false, account: null });
   const [jobs, setJobs] = useState<Job[]>([]);
