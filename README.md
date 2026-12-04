@@ -99,10 +99,19 @@ On-chain contract state is authoritative for escrow balances and settlement. Bac
 
 ```bash
 pnpm install
+
+# terminal 1: Pact Worker API
+pnpm dev
+
+# terminal 2: Vite frontend, proxied to the local Worker
+pnpm dev:web
+
+# quality checks
 pnpm typecheck
 pnpm test
 pnpm build
 
+# contract integration tests and Wasm build
 cd contracts/pact-escrow
 cargo concordium test --out ./concordium-out/pact_escrow.wasm.v1
 ```
