@@ -1,3 +1,5 @@
+> Legacy Pact Access reference: this document describes the previous proof-gated resource gateway and its operational setup. It is retained for code-history context only. The current product is agent-work trust and conditional settlement. See `docs/TRUSTBOND_PRODUCT_SPEC.md`, `docs/ESCROW_DESIGN.md`, and `docs/MIGRATION_STATUS.md` before implementing or making product claims.
+
 # Pact Access on Cloudflare Free
 
 Pact Access uses a Vercel frontend and Cloudflare Workers Free + D1 for the access API. The deployment uses no Workers Paid plan, Containers, Durable Objects, or paid storage.
