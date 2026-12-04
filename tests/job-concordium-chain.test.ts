@@ -33,12 +33,14 @@ function fundedEvent(input: FundedEventExpectation) {
   const owner = Buffer.from(decodeAccount(input.providerOwnerAccount)).toString("hex");
   const amountBigEndian = BigInt(input.amountMicroCcd).toString(16).padStart(16, "0");
   const amount = amountBigEndian.match(/.{2}/g)!.reverse().join("");
-  return `00${jobHash}${termsHash}${buyer}${provider}${owner}${amount}`;
+  const agentHash = sha256(input.providerAgentId);
+  return `00${jobHash}${termsHash}${agentHash}${buyer}${provider}${owner}${amount}`;
 }
 
 const expectation: FundedEventExpectation = {
   jobId: "job_test_0001",
   termsHash: `0x${"ab".repeat(32)}`,
+  providerAgentId: "agent:concordium:testnet:sample",
   buyerAccount: "2xBpaHottqhwFZURMZW4uZduQvpxNDSy46iXMYs9kceNGaPpZX",
   providerAccount: "2xdTv8awN1BjgYEw8W1BVXVtiEwG2b29U8KoZQqJrDuEqddseE",
   providerOwnerAccount: "2zQ3HVh7Ef6wQTJzEG1dqNwquVNUg5Js8EkvNrhwEevjL3kQoh",
