@@ -40,14 +40,14 @@ The existing codebase already contains a substantial Concordium identity foundat
 - Current owner and registered `agentWallet` binding checks.
 - Short-lived, request-bound owner challenges.
 - Server-side Concordium account-signature verification against fresh account credentials.
-- Cloudflare Worker and D1 infrastructure.
-- An x402 Concordium facilitator implementation.
+- Cloudflare Worker and Durable Object SQLite infrastructure.
+- Existing x402 Concordium facilitator source, retained as a reusable integration candidate. It is not the escrow rail.
 
 The owner signature proves control of the Concordium account key associated with the current registry owner. It does **not** prove age, nationality, uniqueness, or any other personal identity attribute. It is not a zero-knowledge human-identity proof.
 
 ## Honest implementation status
 
-The repository is being redirected from Pact Access to agent work trust and settlement. Existing registry and owner-proof components are reusable foundations.
+The public landing page and workspace now present the agent-work trust and conditional-settlement product. Pact Access and the earlier trading system remain historical code, not current user journeys.
 
 **Existing foundation**
 - Frontend and operational workspace.
@@ -62,7 +62,7 @@ The repository is being redirected from Pact Access to agent work trust and sett
 - Job API routes are mounted in the main Cloudflare Worker. Registry lookup uses Concordium's hosted Agent Registry MCP service. Account credentials and signatures reuse the existing Worker-compatible gRPC-Web verification implementation.
 
 **Still required before calling the product complete**
-- A successful escrow Wasm build, contract integration tests, and testnet deployment for `contracts/pact-escrow`.
+- Confirm the escrow Wasm build and Concordium entrypoint integration tests pass in PR #20, then deploy `contracts/pact-escrow` to testnet.
 - A tested end-to-end funding, delivery, acceptance, timeout release, and refund path driven by finalized Concordium transactions.
 - A verifiable work-receipt format and portable evidence query.
 - End-to-end browser testing with a real Concordium testnet account and a live CIS-8004 agent registered under contract `12802,0`.
@@ -89,9 +89,9 @@ No staking, slashing, multi-jury arbitration, multi-chain reputation aggregation
 
 - **Concordium:** agent registration, owner-account verification, and escrow settlement.
 - **Pact API:** job lifecycle, policy checks, payment coordination, receipts, and audit events.
-- **x402:** payment request and payment proof transport where supported by the chosen Concordium scheme.
+- **Payment:** native CCD is held by the escrow contract. x402 may be evaluated later only if it funds the contract rather than paying the provider directly.
 - **Cloudflare Durable Object SQLite:** operational job state and sanitized audit metadata, using the same `RecordStore` SQL adapter as the Node runtime. It is not the source of truth for escrow balances.
-- **Frontend:** agent profiles, job state, verification, settlement evidence, and reputation history.
+- **Frontend:** provider identity inspection, job agreement workflow, escrow status, and portable work evidence. No public marketplace or universal trust score.
 
 On-chain contract state is authoritative for escrow balances and settlement. Backend and frontend state must never be able to mark funds as released without chain-confirmed evidence.
 
@@ -104,11 +104,10 @@ pnpm test
 pnpm build
 
 cd contracts/pact-escrow
-cargo test
-cargo concordium build --out ./concordium-out/pact_escrow.wasm.v1
+cargo concordium test --out ./concordium-out/pact_escrow.wasm.v1
 ```
 
-The root test suite includes legacy Pact Access behavior plus new job-domain and SQLite-repository tests. The escrow crate has deadline and funding-amount boundary tests. Run both GitHub Actions workflows and add contract integration tests before presenting the new flow as complete.
+The root suite still includes regression tests for reusable legacy adapters alongside job-domain, API, and repository tests. The escrow workflow runs Concordium entrypoint integration tests and builds the Wasm module. Check its CI result before describing those tests as passing.
 
 ## Documentation
 
