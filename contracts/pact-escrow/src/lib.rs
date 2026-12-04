@@ -118,6 +118,7 @@ pub enum EscrowEvent {
     Funded {
         job_id: [u8; 32],
         terms_hash: [u8; 32],
+        provider_agent_hash: [u8; 32],
         buyer: AccountAddress,
         provider: AccountAddress,
         provider_owner: AccountAddress,
@@ -211,6 +212,7 @@ fn fund(
     logger.log(&EscrowEvent::Funded {
         job_id: params.job_id,
         terms_hash: params.terms_hash,
+        provider_agent_hash: params.provider_agent_hash,
         buyer: job.buyer,
         provider: job.provider,
         provider_owner: job.provider_owner,
