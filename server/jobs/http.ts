@@ -799,7 +799,6 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       type: "DELIVER",
       at: deliveredAt,
       outputDigest: record.deliveryReceipt.outputDigest as `0x${string}`,
-      transactionRef: evidence.transactionHash,
     }, evidence);
     c.header("Cache-Control", "no-store");
     return c.json({ status: "verified", job: delivered });
