@@ -296,6 +296,109 @@ export class SqlJobRepository {
     });
   }
 
+  attachSettlementSubmission(jobId: string, transactionHash: string, submittedAt: string, mode: "accept" | "auto_release"): JobRecord {
+    if (!/^[0-9a-f]{64}$/i.test(transactionHash))
+      throw new JobRepositoryConflict("A valid Concordium transaction hash is required.");
+    return this.store.atomic(() => {
+      const row = this.store.db.prepare(
+        "SELECT status, state_json FROM pact_jobs WHERE job_id=?",
+      ).get(jobId) as { status: JobStatus; state_json: string } | undefined;
+      if (!row) throw new JobRepositoryConflict("Job does not exist.");
+      if (row.status !== "DELIVERED") throw new JobRepositoryConflict("Only delivered jobs can attach a settlement submission.");
+      const current = JSON.parse(row.state_json) as JobRecord;
+      if (current.settlementSubmission && (
+        current.settlementSubmission.transactionHash !== transactionHash.toLowerCase() ||
+        current.settlementSubmission.mode !== mode
+      )) throw new JobRepositoryConflict("A different settlement transaction is already attached to this job.");
+      const next = {
+        ...current,
+        settlementSubmission: current.settlementSubmission ?? {
+          transactionHash: transactionHash.toLowerCase(),
+          submittedAt,
+          mode,
+        },
+      };
+      const result = this.store.db.prepare(
+        "UPDATE pact_jobs SET state_json=?, updated_at=? WHERE job_id=? AND status='DELIVERED' AND terms_hash=?",
+      ).run(JSON.stringify(next), submittedAt, jobId, current.agreement.termsHash);
+      if (Number(result.changes) !== 1)
+        throw new JobRepositoryConflict("Settlement submission attachment lost its compare-and-set race.");
+      return next;
+    });
+  }
+
+  clearSettlementSubmission(jobId: string, transactionHash: string, clearedAt: string): JobRecord {
+    return this.store.atomic(() => {
+      const row = this.store.db.prepare(
+        "SELECT status, state_json FROM pact_jobs WHERE job_id=?",
+      ).get(jobId) as { status: JobStatus; state_json: string } | undefined;
+      if (!row) throw new JobRepositoryConflict("Job does not exist.");
+      if (row.status !== "DELIVERED") throw new JobRepositoryConflict("Only delivered jobs can clear a settlement submission.");
+      const current = JSON.parse(row.state_json) as JobRecord;
+      if (current.settlementSubmission?.transactionHash !== transactionHash.toLowerCase())
+        throw new JobRepositoryConflict("The settlement submission does not match the job's pending transaction.");
+      const next = { ...current };
+      delete next.settlementSubmission;
+      const result = this.store.db.prepare(
+        "UPDATE pact_jobs SET state_json=?, updated_at=? WHERE job_id=? AND status='DELIVERED' AND terms_hash=?",
+      ).run(JSON.stringify(next), clearedAt, jobId, current.agreement.termsHash);
+      if (Number(result.changes) !== 1)
+        throw new JobRepositoryConflict("Settlement submission cleanup lost its compare-and-set race.");
+      return next;
+    });
+  }
+
+  attachRefundSubmission(jobId: string, transactionHash: string, submittedAt: string): JobRecord {
+    if (!/^[0-9a-f]{64}$/i.test(transactionHash))
+      throw new JobRepositoryConflict("A valid Concordium transaction hash is required.");
+    return this.store.atomic(() => {
+      const row = this.store.db.prepare(
+        "SELECT status, state_json FROM pact_jobs WHERE job_id=?",
+      ).get(jobId) as { status: JobStatus; state_json: string } | undefined;
+      if (!row) throw new JobRepositoryConflict("Job does not exist.");
+      if (row.status !== "FUNDED") throw new JobRepositoryConflict("Only funded jobs can attach a refund submission.");
+      const current = JSON.parse(row.state_json) as JobRecord;
+      if (current.deliverySubmission)
+        throw new JobRepositoryConflict("A provider delivery transaction must be reconciled before a refund can be submitted.");
+      if (current.refundSubmission && current.refundSubmission.transactionHash !== transactionHash.toLowerCase())
+        throw new JobRepositoryConflict("A different refund transaction is already attached to this job.");
+      const next = {
+        ...current,
+        refundSubmission: current.refundSubmission ?? {
+          transactionHash: transactionHash.toLowerCase(),
+          submittedAt,
+        },
+      };
+      const result = this.store.db.prepare(
+        "UPDATE pact_jobs SET state_json=?, updated_at=? WHERE job_id=? AND status='FUNDED' AND terms_hash=?",
+      ).run(JSON.stringify(next), submittedAt, jobId, current.agreement.termsHash);
+      if (Number(result.changes) !== 1)
+        throw new JobRepositoryConflict("Refund submission attachment lost its compare-and-set race.");
+      return next;
+    });
+  }
+
+  clearRefundSubmission(jobId: string, transactionHash: string, clearedAt: string): JobRecord {
+    return this.store.atomic(() => {
+      const row = this.store.db.prepare(
+        "SELECT status, state_json FROM pact_jobs WHERE job_id=?",
+      ).get(jobId) as { status: JobStatus; state_json: string } | undefined;
+      if (!row) throw new JobRepositoryConflict("Job does not exist.");
+      if (row.status !== "FUNDED") throw new JobRepositoryConflict("Only funded jobs can clear a refund submission.");
+      const current = JSON.parse(row.state_json) as JobRecord;
+      if (current.refundSubmission?.transactionHash !== transactionHash.toLowerCase())
+        throw new JobRepositoryConflict("The refund submission does not match the job's pending transaction.");
+      const next = { ...current };
+      delete next.refundSubmission;
+      const result = this.store.db.prepare(
+        "UPDATE pact_jobs SET state_json=?, updated_at=? WHERE job_id=? AND status='FUNDED' AND terms_hash=?",
+      ).run(JSON.stringify(next), clearedAt, jobId, current.agreement.termsHash);
+      if (Number(result.changes) !== 1)
+        throw new JobRepositoryConflict("Refund submission cleanup lost its compare-and-set race.");
+      return next;
+    });
+  }
+
   transition(jobId: string, expected: JobStatus, command: JobCommand, evidence?: JobRecord["fundingEvidence"]): JobRecord {
     return this.store.atomic(() => {
       const row = this.store.db.prepare(
