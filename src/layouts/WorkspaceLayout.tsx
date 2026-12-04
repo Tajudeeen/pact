@@ -63,7 +63,7 @@ export function WorkspaceLayout() {
           <div className="workspace-topbar-right"><span className="workspace-mode"><i/> TESTNET ENVIRONMENT</span><a href="https://github.com/Tajudeeen/pact" target="_blank" rel="noreferrer" aria-label="Pact source repository"><ArrowUpRight size={16}/></a></div>
         </header>
         <main className="workspace-content"><Outlet/></main>
-        <footer className="workspace-footer"><span>PACT ACCESS</span><span>Trust and settlement infrastructure for agent work.</span><span>Testnet workspace</span></footer>
+        <footer className="workspace-footer"><span>PACT / AGENT WORK</span><span>Trust and settlement infrastructure for agent work.</span><span>Testnet workspace</span></footer>
       </div>
     </div>
   );
