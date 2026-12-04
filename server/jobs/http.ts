@@ -631,6 +631,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     });
     if (
       !provider ||
+      provider.tokenAddress !== record.agreement.providerAgentId ||
       provider.ownerAccount !== record.agreement.providerOwnerAccount ||
       provider.agentWallet !== record.agreement.providerWallet ||
       record.ownerAuthorization?.account !== provider.ownerAccount ||
@@ -679,6 +680,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     });
     if (
       !provider ||
+      provider.tokenAddress !== record.agreement.providerAgentId ||
       provider.ownerAccount !== record.agreement.providerOwnerAccount ||
       provider.agentWallet !== record.agreement.providerWallet ||
       record.ownerAuthorization?.account !== provider.ownerAccount ||
@@ -720,6 +722,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     });
     if (
       !provider ||
+      provider.tokenAddress !== record.agreement.providerAgentId ||
       provider.ownerAccount !== record.agreement.providerOwnerAccount ||
       provider.agentWallet !== record.agreement.providerWallet ||
       record.ownerAuthorization?.account !== provider.ownerAccount ||
