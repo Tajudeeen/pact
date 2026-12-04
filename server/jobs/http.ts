@@ -1029,6 +1029,39 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     return c.json({ jobs });
   });
 
+  app.get("/api/evidence/:jobId", async (c) => {
+    const record = repository.get(c.req.param("jobId"));
+    if (!record || !record.fundingEvidence || !record.deliveryReceipt || !record.deliveryEvidence)
+      return c.json({ code: "EVIDENCE_NOT_FOUND", message: "No completed Pact delivery evidence exists for this job." }, 404);
+    c.header("Cache-Control", "public, max-age=60");
+    c.header("X-Robots-Tag", "noindex, nofollow");
+    return c.json({
+      schema: "pact-trustbond-evidence/v1",
+      generatedAt: now().toISOString(),
+      status: record.status,
+      agreement: {
+        jobId: record.agreement.jobId,
+        buyerAccount: record.agreement.buyerAccount,
+        providerAgentId: record.agreement.providerAgentId,
+        providerOwnerAccount: record.agreement.providerOwnerAccount,
+        providerWallet: record.agreement.providerWallet,
+        amountAtomic: record.agreement.amountAtomic,
+        asset: record.agreement.asset,
+        network: record.agreement.network,
+        termsHash: record.agreement.termsHash,
+        fundingDeadline: record.agreement.fundingDeadline,
+        deliveryDeadline: record.agreement.deliveryDeadline,
+        acceptanceWindowSeconds: record.agreement.acceptanceWindowSeconds,
+      },
+      contract: record.fundingEvidence.contract,
+      funding: record.fundingEvidence,
+      deliveryReceipt: record.deliveryReceipt,
+      delivery: record.deliveryEvidence,
+      settlement: record.settlementEvidence ?? null,
+      refund: record.refundEvidence ?? null,
+    });
+  });
+
   app.get("/api/jobs/:jobId", async (c) => {
     const principal = await requirePrincipal(c.req.raw);
     const record = repository.get(c.req.param("jobId"));
