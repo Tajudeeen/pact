@@ -38,7 +38,7 @@ jobs:
       - name: Run contract integration tests and build module
         run: |
           mkdir -p concordium-out
-          cargo concordium test --out ./concordium-out/pact_escrow.wasm.v1
+          cargo concordium test --embed-schema --out ./concordium-out/pact_escrow.wasm.v1
 
       - name: Upload contract module
         uses: actions/upload-artifact@v4
