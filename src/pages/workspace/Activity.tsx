@@ -607,6 +607,7 @@ export function ActivityPage() {
                 <div className="workspace-payment-state is-enabled"><i/> Delivery finalized on Concordium · {short(job.deliveryEvidence.transactionHash)}</div>
               )}
               {job.deliveryReceipt && <a className="workspace-deliverable-link" href={job.deliveryReceipt.outputUri} target="_blank" rel="noreferrer">Open provider-signed deliverable</a>}
+              {job.deliveryEvidence && <a className="workspace-deliverable-link" href={`/api/evidence/${encodeURIComponent(job.agreement.jobId)}`} target="_blank" rel="noreferrer">Open portable evidence bundle</a>}
               {job.status === "RELEASED" && job.settlementEvidence && (
                 <div className="workspace-payment-state is-enabled"><i/> Provider payout finalized · {short(job.settlementEvidence.transactionHash)}</div>
               )}
@@ -683,6 +684,7 @@ export function ActivityPage() {
                 <>
                   <div className="workspace-payment-state is-enabled"><i/> Provider-signed receipt verified · SHA-256 {short(job.deliveryReceipt.outputDigest)}</div>
                   <a className="workspace-deliverable-link" href={job.deliveryReceipt.outputUri} target="_blank" rel="noreferrer">Open signed deliverable</a>
+                  {job.deliveryEvidence && <a className="workspace-deliverable-link" href={`/api/evidence/${encodeURIComponent(job.agreement.jobId)}`} target="_blank" rel="noreferrer">Open portable evidence bundle</a>}
                 </>
               )}
               {job.status === "FUNDED" && job.deliveryReceipt && (
