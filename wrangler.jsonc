@@ -22,6 +22,10 @@
     "PACT_TESTNET_OWNER": "",
     "CONCORDIUM_AGENT_REGISTRY_INDEX": "12802",
     "CONCORDIUM_AGENT_REGISTRY_SUBINDEX": "0",
+    "PACT_CONCORDIUM_WALLET_PROXY_URL": "https://wallet-proxy.testnet.concordium.com",
+    "PACT_ESCROW_CONTRACT_INDEX": "",
+    "PACT_ESCROW_CONTRACT_SUBINDEX": "0",
+    "PACT_ESCROW_SCHEMA_BASE64": "",
   },
   "env": {
     "production": {
@@ -38,6 +42,10 @@
         "PACT_TESTNET_OWNER": "",
         "CONCORDIUM_AGENT_REGISTRY_INDEX": "12802",
         "CONCORDIUM_AGENT_REGISTRY_SUBINDEX": "0",
+        "PACT_CONCORDIUM_WALLET_PROXY_URL": "https://wallet-proxy.testnet.concordium.com",
+        "PACT_ESCROW_CONTRACT_INDEX": "",
+        "PACT_ESCROW_CONTRACT_SUBINDEX": "0",
+        "PACT_ESCROW_SCHEMA_BASE64": "",
       },
     },
   },

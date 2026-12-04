@@ -33,6 +33,7 @@ The backend and transaction builder must bind:
 - Job ID.
 - Buyer account.
 - Provider payout account.
+- Provider owner account, freshly verified against CIS-8004 before funding.
 - Provider agent identifier commitment.
 - Canonical terms hash.
 - Exact native CCD amount in microCCD.
@@ -59,13 +60,13 @@ Preconditions:
 Effects:
 - Funds are held by the contract.
 - State becomes FUNDED.
-- A funding event is emitted.
+- A funding event is emitted with the job ID, terms hash, provider-agent hash, buyer, provider payout account, provider owner account, and exact amount.
 
 ### Deliver
 
 Preconditions:
 - State is FUNDED.
-- Caller is the fixed provider payout account recorded at funding.
+- Caller is either the fixed provider payout account or the job-bound provider owner account recorded at funding. The backend must have verified the owner binding against the current CIS-8004 record before funding.
 - Delivery is before the deadline.
 - Output digest is non-zero and bound to the provider-signed delivery receipt off-chain.
 
@@ -121,6 +122,7 @@ Effects:
 - Duplicate calls cannot transfer funds twice.
 - Events expose enough data to index jobs without disclosing private credentials.
 - No admin backdoor can withdraw active escrow funds.
+- The provider owner account is an off-chain registry binding checked by Pact before funding. The contract stores the account for delivery authorization but does not independently prove CIS-8004 ownership.
 - Contract upgradeability, if any, must be explicit and constrained. Prefer immutable first release.
 
 ## Integration boundary

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Store } from "../server/store";
+import { decodeAccountAddress } from "../cloudflare/access-api.js";
 import { ConcordiumJobAuth } from "../server/jobs/auth";
 
 const account = "3kBx2h5Y2veb4hZgAJWPrr8RyQESKm5TjzF3ti1QQ4VSYLwK1G";
@@ -29,6 +30,34 @@ describe("ConcordiumJobAuth", () => {
       headers: { cookie: `${auth.cookieName()}=${session.token}` },
     });
     await expect(auth.resolve(request)).resolves.toEqual({ account });
+  });
+
+  it("returns a portable public-key snapshot after verifying an account message", async () => {
+    store = new Store(":memory:");
+    const accountInfo = {
+      accountAddress: await decodeAccountAddress(account),
+      accountThreshold: 1,
+      credentials: new Map([[0, {
+        threshold: 1,
+        keys: new Map([[0, new Uint8Array(32).fill(2)]]),
+      }]]),
+    };
+    const auth = new ConcordiumJobAuth(
+      store,
+      { getAccountInfo: async () => accountInfo },
+      { verifyMessageSignature: async () => true },
+    );
+    const result = await auth.verifyAccountMessageWithSnapshot(account, "portable receipt message", { signature: "signed" });
+    expect(result.valid).toBe(true);
+    expect(result.snapshot).toMatchObject({
+      accountAddress: Buffer.from(await decodeAccountAddress(account)).toString("hex"),
+      accountThreshold: 1,
+      credentials: [{
+        index: 0,
+        threshold: 1,
+        keys: [{ index: 0, publicKey: "02".repeat(32) }],
+      }],
+    });
   });
 
   it("rejects invalid signatures and leaves the challenge unconsumed", async () => {

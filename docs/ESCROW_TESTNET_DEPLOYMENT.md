@@ -57,22 +57,47 @@ Before wiring the address into the application:
 
 Do not add the contract address to production configuration until these checks are complete.
 
-## 5. Funding is a separate release gate
+## 5. Configure the deployed contract and browser-wallet schema
+
+The `pact-escrow-wasm` CI artifact contains both:
+- `pact_escrow.wasm.v1`, the reviewed deployable module.
+- `pact_escrow.schema.base64`, the exact module schema used by the Concordium browser wallet.
+
+The schema must come from the same Wasm artifact that was deployed. Do not use a schema copied from another commit.
+
+From the repository root, the schema can also be extracted with:
+
+```powershell
+node .\scripts\extract-concordium-schema.mjs .\pact_escrow.wasm.v1
+```
+
+Configure these non-secret Worker variables for the deployed environment:
+
+- `PACT_ESCROW_CONTRACT_INDEX`: the contract instance index returned by initialization.
+- `PACT_ESCROW_CONTRACT_SUBINDEX`: the contract instance subindex, normally `0`.
+- `PACT_ESCROW_SCHEMA_BASE64`: the complete contents of `pact_escrow.schema.base64`.
+- `PACT_CONCORDIUM_WALLET_PROXY_URL`: keep this on `https://wallet-proxy.testnet.concordium.com` for v1.
+
+Redeploy the Worker after setting the values. The application checks the browser wallet's selected genesis hash against the configured testnet proxy before enabling contract calls. Before funding, the API rechecks the active CIS-8004 owner and payout wallet, then verifies the finalized transaction, exact `Funded` event, and finalized block time. Delivery requires a provider-owner-signed receipt and a matching finalized `Delivered` event. Acceptance, timeout release, and undelivered refund each require the exact finalized contract event and finalized block time before the job projection changes.
+
+Do not enable funding if the module reference, contract address, schema artifact, and source commit do not all match.
+
+## 6. Funding is a separate release gate
 
 The first real job funding transaction must be built from the canonical job agreement and the deployed contract schema. The transaction must:
 
 - Call `pact_escrow.fund`.
 - Use the exact 32-byte job ID, terms hash, and provider-agent commitment.
-- Use the provider payout account resolved from the current trusted CIS-8004 registry record.
+- Use the provider payout account and current provider owner account resolved from the trusted CIS-8004 registry record. The backend must verify the owner's job-bound signature before returning the funding parameters.
 - Set the committed amount in microCCD and attach exactly the same native CCD amount.
 - Use funding and delivery deadlines in milliseconds and an acceptance window between 60 seconds and 7 days.
 - Be signed by the buyer account that owns the agreement.
 
-Do not fund a job until the browser transaction builder serializes the exact contract parameter, validates the current registry binding again, displays the full amount and recipient, and the resulting finalized transaction is independently checked against the contract state and `Funded` event.
+Do not fund a job until the buyer UI displays the exact CCD amount and provider payout account, the browser wallet is on Concordium testnet, the backend has revalidated the provider owner and payout wallet, and the resulting finalized transaction is checked against the deployed contract and `Funded` event. After delivery, the provider owner signs the deliverable URL and SHA-256 digest. The backend verifies that signature, the contract delivery event, and the finalized block time before marking the job delivered.
 
 ## Current release boundary
 
-This runbook covers module deployment and empty-instance initialization only. Pact does not yet claim a production-ready browser-to-chain funding, delivery, acceptance, timeout-release, refund, or portable receipt flow. A successful deployment alone is not evidence that those flows work.
+This runbook covers module deployment, empty-instance initialization, and configuration of the full v1 contract lifecycle. Source code now implements buyer funding, provider-owner-signed delivery receipts, provider delivery, buyer acceptance, acceptance-timeout release, undelivered refund, finalized-event reconciliation, public evidence lookup, and an independent evidence-verification CLI. No live escrow capability is claimed until the deployed address and matching schema are configured and real testnet transactions prove every path. Durable Object alarm reconciliation is implemented for delayed or missed transaction notifications, but it still needs a live testnet run to prove recovery against real pending and finalized transactions. A successful deployment alone is not evidence that those flows work.
 
 ## Official references
 

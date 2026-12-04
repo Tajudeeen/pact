@@ -67,13 +67,22 @@ The public landing page and workspace now present the agent-work trust and condi
 - Provider owner loads their agent's inbox and signs a one-time message bound to the exact job ID, buyer, agent, payout wallet, network, terms hash, and expiry. The API rechecks registry ownership and rejects replayed challenges.
 - The UI labels agreements as created and explicitly avoids claiming escrow funding or settlement.
 
-**Still required before calling the product complete**
-- Confirm the corrected escrow integration tests and Wasm build pass in PR #22, then deploy `contracts/pact-escrow` to testnet.
-- A tested end-to-end funding, delivery, acceptance, timeout release, and refund path driven by finalized Concordium transactions.
-- A verifiable work-receipt format and portable evidence query.
-- End-to-end browser testing with a real Concordium testnet account and a live CIS-8004 agent registered under contract `12802,0`.
+**Implemented in the escrow integration branch**
+- Native-CCD escrow contract with exact funding, provider delivery, buyer acceptance release, acceptance-timeout release, undelivered refund, and read-only job state.
+- The contract stores the registered provider payout account and the job-bound provider owner account. Pact verifies the live CIS-8004 owner binding before funding.
+- Concordium entrypoint integration tests and schema-embedded Wasm build are part of the dedicated escrow workflow.
+- Buyer funding parameters are prepared from the immutable agreement. The browser wallet is checked against the testnet genesis hash before the transaction is submitted.
+- The backend verifies the finalized Concordium funding transaction, exact contract address, buyer, amount, job commitment, terms hash, provider-agent commitment, provider wallet, provider owner, and `Funded` event before advancing the job.
+- Repository lifecycle transitions require verified chain evidence. A submitted transaction hash alone cannot mark a job funded.
 
-The job API records agreements only. It does not move funds or advance escrow state. The first integration is testnet-only and must fail closed if Concordium or the registry service is unavailable.
+**Still required before calling the product complete**
+- Deploy the reviewed escrow module to Concordium testnet and configure its contract address and extracted module schema.
+- Connect provider delivery, buyer acceptance, timeout release, and undelivered refund to real wallet transactions and finalized contract events.
+- Define provider-signed delivery receipts and an independent evidence-verification path.
+- Add durable reconciliation so jobs recover their verified state after a browser closes or a webhook/poll is missed.
+- Complete end-to-end browser testing with a real Concordium testnet account and an active CIS-8004 provider.
+
+The buyer funding integration remains disabled until the testnet contract address and matching schema are configured. No live escrow deployment or settlement is claimed. The first release is testnet-only and must fail closed if Concordium or the registry service is unavailable.
 
 Until those pieces are implemented and tested, Pact does not claim to provide live escrow, automatic arbitration, slashing, or portable reputation. Existing access-gateway endpoints are not evidence of those capabilities.
 
@@ -100,6 +109,30 @@ No staking, slashing, multi-jury arbitration, multi-chain reputation aggregation
 - **Frontend:** provider identity inspection, job agreement workflow, escrow status, and portable work evidence. No public marketplace or universal trust score.
 
 On-chain contract state is authoritative for escrow balances and settlement. Backend and frontend state must never be able to mark funds as released without chain-confirmed evidence.
+
+## Durable chain reconciliation
+
+The Pact Durable Object alarm also reconciles pending escrow submissions. It polls Concordium for funding, delivery, settlement, and refund transactions, checks the returned transaction hash and exact contract event, and advances the job projection only after the referenced block is finalized. Received or committed transactions remain pending. A finalized rejection clears only the matching pending submission so the relevant action can be retried.
+
+This recovery path covers delayed or missed client confirmation requests. It does not replace independent testnet verification of the deployed contract and each lifecycle path.
+
+## Portable job evidence
+
+After a provider-signed delivery receipt and finalized delivery transaction exist, Pact exposes a shareable evidence bundle at `GET /api/evidence/:jobId`. Refunded jobs expose their funding and refund evidence through the same route.
+
+Save the JSON response and verify it independently:
+
+```bash
+pnpm verify:evidence ./pact-evidence.json
+```
+
+To also download the HTTPS deliverable and hash its bytes against the signed SHA-256 digest:
+
+```bash
+pnpm verify:evidence ./pact-evidence.json --check-deliverable
+```
+
+The evidence bundle contains public Concordium account addresses, transaction references, the provider-owner signature, public credential keys, and the signed deliverable URL. Share it only when those details are intended to be public.
 
 ## Development
 

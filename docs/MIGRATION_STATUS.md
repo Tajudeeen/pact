@@ -21,19 +21,24 @@ Pact Access and the earlier Somnia/dreamDEX trading product are historical imple
 - [x] Provider inbox and one-time owner authorization bound to exact job terms.
 - [x] Server-side signature verification against fresh Concordium account credentials, registry re-check, and replay protection.
 - [x] Native-CCD Rust escrow contract with funding, delivery, acceptance release, timeout release, undelivered refund, and read-only job view.
-- [x] Concordium entrypoint integration tests covering successful settlement, exact funding, duplicate funding, provider-only delivery, zero digest rejection, timeout release, buyer-only refund, and repeat-settlement rejection.
+- [x] Concordium entrypoint integration tests covering successful settlement, exact funding, duplicate funding, provider and verified-owner delivery, zero digest rejection, timeout release, buyer-only refund, and repeat-settlement rejection.
 - [x] Dedicated escrow workflow builds the schema-embedded Wasm module and runs the entrypoint integration tests.
 - [x] Pact quality workflow passes TypeScript checks, tests, production build, Cloudflare asset generation, and Worker bundling.
 
+- [x] Contract stores the job-bound provider owner account and permits that verified owner or the registered payout wallet to submit delivery.
+- [x] Buyer funding parameters are derived from the immutable agreement and recheck the active CIS-8004 owner and payout wallet.
+- [x] Browser wallet funding checks the selected chain against the Concordium testnet genesis hash.
+- [x] Backend verifies finalized funding transaction sender, contract address, entrypoint, attached CCD amount, and exact `Funded` event before transitioning the job.
+- [x] Repository transitions require verified chain evidence rather than client-supplied state claims.
+- [x] Wasm workflow extracts and publishes the module schema for browser-wallet contract calls.
+
 ## Remaining release work
 
-- [ ] Deploy the reviewed Wasm artifact to Concordium testnet and publish the module reference and contract address.
-- [ ] Add a typed browser transaction adapter for the deployed contract schema.
-- [ ] Bind the buyer funding transaction to the immutable agreement and freshly re-resolved CIS-8004 provider owner and payout wallet.
-- [ ] Reconcile funding, delivery, acceptance, release, and refund only from verified contract state and finalized transactions.
-- [ ] Add a durable, retry-safe chain observation/indexing path. Database state remains a projection, never the authority for escrow balances or settlement.
-- [ ] Define a provider-signed delivery receipt bound to job ID, terms hash, output digest, provider agent, and delivery timestamp.
-- [ ] Add portable evidence lookup and independent receipt verification against the provider signature and Concordium contract state/events.
+- [ ] Deploy the reviewed escrow contract to Concordium testnet and configure its address and matching module schema in the Worker.
+- [x] Implement provider delivery, buyer acceptance, timeout release, and undelivered refund wallet transactions with finalized-event and block-time verification.
+- [x] Add Durable Object alarm reconciliation for pending funding, delivery, settlement, and refund submissions. It re-reads Concordium status, verifies the exact transaction hash, contract event, sender, and finalized block time, then applies the compare-and-set transition. Received/committed transactions remain pending, and finalized rejections clear only their matching pending submission.
+- [x] Define and verify a provider-owner-signed delivery receipt bound to job ID, terms hash, funding transaction, output digest, provider agent, and HTTPS deliverable URL.
+- [x] Add public portable evidence lookup and an independent CLI verifier for the provider signature, credential snapshot, and finalized Concordium events.
 - [ ] Complete browser-to-chain testing with a real Concordium testnet account and an active CIS-8004 provider.
 - [ ] Verify the deployed frontend and API configuration, then update demo assets and submission claims only after evidence exists.
 

@@ -298,7 +298,7 @@ function concatBytes(...parts) {
   return output;
 }
 
-function decodeAccountAddress(value) {
+export function decodeAccountAddress(value) {
   const bytes = base58Bytes(value);
   if (bytes.length !== 37 || bytes[0] !== 1)
     throw new Error("Invalid Concordium account address.");

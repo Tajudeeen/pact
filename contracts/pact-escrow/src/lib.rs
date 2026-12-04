@@ -10,6 +10,7 @@ pub struct FundParams {
     pub terms_hash: [u8; 32],
     pub provider_agent_hash: [u8; 32],
     pub provider: AccountAddress,
+    pub provider_owner: AccountAddress,
     pub amount_micro_ccd: u64,
     pub funding_deadline_ms: u64,
     pub delivery_deadline_ms: u64,
@@ -39,6 +40,7 @@ pub enum JobStatus {
 pub struct Job {
     pub buyer: AccountAddress,
     pub provider: AccountAddress,
+    pub provider_owner: AccountAddress,
     pub amount: Amount,
     pub terms_hash: [u8; 32],
     pub provider_agent_hash: [u8; 32],
@@ -116,8 +118,10 @@ pub enum EscrowEvent {
     Funded {
         job_id: [u8; 32],
         terms_hash: [u8; 32],
+        provider_agent_hash: [u8; 32],
         buyer: AccountAddress,
         provider: AccountAddress,
+        provider_owner: AccountAddress,
         amount: Amount,
     },
     Delivered {
@@ -171,6 +175,8 @@ fn fund(
     ensure!(params.job_id != [0u8; 32], ContractError::InvalidCommitment);
     ensure!(params.terms_hash != [0u8; 32], ContractError::InvalidCommitment);
     ensure!(params.provider_agent_hash != [0u8; 32], ContractError::InvalidCommitment);
+    ensure!(params.provider != AccountAddress([0u8; 32]), ContractError::InvalidCommitment);
+    ensure!(params.provider_owner != AccountAddress([0u8; 32]), ContractError::InvalidCommitment);
     ensure!(host.state().jobs.get(&params.job_id).is_none(), ContractError::JobAlreadyExists);
     ensure!(now <= params.funding_deadline_ms, ContractError::FundingDeadlinePassed);
     ensure!(params.funding_deadline_ms < params.delivery_deadline_ms, ContractError::InvalidDeadlines);
@@ -185,10 +191,12 @@ fn fund(
         Address::Contract(_) => bail!(ContractError::NotBuyer),
     };
     ensure!(buyer != params.provider, ContractError::InvalidCommitment);
+    ensure!(buyer != params.provider_owner, ContractError::InvalidCommitment);
 
     let job = Job {
         buyer,
         provider: params.provider,
+        provider_owner: params.provider_owner,
         amount,
         terms_hash: params.terms_hash,
         provider_agent_hash: params.provider_agent_hash,
@@ -204,14 +212,17 @@ fn fund(
     logger.log(&EscrowEvent::Funded {
         job_id: params.job_id,
         terms_hash: params.terms_hash,
+        provider_agent_hash: params.provider_agent_hash,
         buyer: job.buyer,
         provider: job.provider,
+        provider_owner: job.provider_owner,
         amount: job.amount,
     }).map_err(|_| ContractError::EventLogFailed)?;
     Ok(())
 }
 
-/// Only the provider payout account can commit a delivery digest.
+/// The provider payout account or the job-bound owner account can commit a delivery digest.
+/// The owner binding is checked by Pact against the live CIS-8004 registry before funding.
 #[receive(
     contract = "pact_escrow",
     name = "deliver",
@@ -229,7 +240,11 @@ fn deliver(
     let mut job = *host.state().jobs.get(&params.job_id).ok_or(ContractError::JobNotFound)?;
 
     ensure!(job.status == JobStatus::Funded, ContractError::InvalidStatus);
-    ensure!(ctx.sender().matches_account(&job.provider), ContractError::NotProvider);
+    ensure!(
+        ctx.sender().matches_account(&job.provider)
+            || ctx.sender().matches_account(&job.provider_owner),
+        ContractError::NotProvider
+    );
     ensure!(now <= job.delivery_deadline_ms, ContractError::DeliveryDeadlinePassed);
     ensure!(params.output_digest != [0u8; 32], ContractError::InvalidCommitment);
 
@@ -378,6 +393,7 @@ mod tests {
         Job {
             buyer: AccountAddress([1u8; 32]),
             provider: AccountAddress([2u8; 32]),
+            provider_owner: AccountAddress([6u8; 32]),
             amount: Amount::from_micro_ccd(1_000_000),
             terms_hash: [3u8; 32],
             provider_agent_hash: [4u8; 32],

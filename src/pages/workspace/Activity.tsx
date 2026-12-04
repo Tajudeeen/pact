@@ -4,6 +4,15 @@ import { Activity, Bot, CheckCircle2, CircleAlert, LoaderCircle, Plus, RefreshCw
 type WalletApi = {
   connect(): Promise<string>;
   signMessage(account: string, message: string): Promise<unknown>;
+  getSelectedChain?(): Promise<string | undefined>;
+  sendTransaction?(
+    account: string,
+    type: number,
+    payload: Record<string, unknown>,
+    parameters: Record<string, unknown>,
+    schema: string,
+    schemaVersion?: number,
+  ): Promise<string>;
 };
 declare global {
   interface Window {
@@ -29,7 +38,17 @@ type Job = {
   };
   status: string;
   createdAt: string;
+  acceptanceDeadline?: string;
   events: Array<{ type: string; at: string; reference?: string }>;
+  fundingSubmission?: { transactionHash: string; submittedAt: string };
+  fundingEvidence?: { transactionHash: string; blockHash: string; verifiedAt: string };
+  deliveryReceipt?: { outputUri: string; outputDigest: string; providerOwnerAccount: string; signedAt: string };
+  deliverySubmission?: { transactionHash: string; submittedAt: string };
+  deliveryEvidence?: { transactionHash: string; blockHash: string; verifiedAt: string };
+  settlementSubmission?: { transactionHash: string; submittedAt: string; mode: "accept" | "auto_release" };
+  settlementEvidence?: { transactionHash: string; blockHash: string; verifiedAt: string };
+  refundSubmission?: { transactionHash: string; submittedAt: string };
+  refundEvidence?: { transactionHash: string; blockHash: string; verifiedAt: string };
   ownerAuthorization?: {
     account: string;
     agentId: string;
@@ -42,6 +61,13 @@ type Job = {
 
 type Session = { authenticated: boolean; account: string | null };
 type ApiError = { code?: string; message?: string };
+type PreparedEscrowCall = {
+  contract: { index: string; subindex: string };
+  schemaBase64: string;
+  amountMicroCcd: string;
+  receiveName: string;
+  parameters: Record<string, unknown>;
+};
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, {
@@ -81,6 +107,38 @@ function short(value: string) {
   return value.length > 18 ? `${value.slice(0, 9)}…${value.slice(-6)}` : value;
 }
 
+async function sendEscrowUpdate(
+  account: string,
+  prepared: PreparedEscrowCall,
+  expectedGenesisHash: string,
+): Promise<string> {
+  const wallet = window.concordium;
+  if (!wallet?.sendTransaction) throw new Error("This Concordium Wallet version does not support smart-contract transactions.");
+  if (!wallet.getSelectedChain) throw new Error("This Concordium Wallet version cannot confirm the selected network.");
+  const selectedGenesisHash = await wallet.getSelectedChain();
+  if (!selectedGenesisHash || !expectedGenesisHash || selectedGenesisHash.toLowerCase() !== expectedGenesisHash.toLowerCase())
+    throw new Error("Switch Concordium Wallet to the Pact Concordium testnet before sending this transaction.");
+  const parameters = { ...prepared.parameters };
+  if (prepared.receiveName === "pact_escrow.fund")
+    parameters.amount_micro_ccd = BigInt(prepared.amountMicroCcd);
+  return wallet.sendTransaction(
+    account,
+    2,
+    {
+      amount: { "@type": "ccd_ccd_amount", value: prepared.amountMicroCcd },
+      address: {
+        "@type": "ccd_contract_address",
+        value: { index: prepared.contract.index, subindex: prepared.contract.subindex },
+      },
+      receiveName: { "@type": "ccd_receive_name", value: prepared.receiveName },
+      maxContractExecutionEnergy: { "@type": "ccd_energy", value: "50000" },
+    },
+    parameters,
+    prepared.schemaBase64,
+    1,
+  );
+}
+
 export function ActivityPage() {
   const [session, setSession] = useState<Session>({ authenticated: false, account: null });
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -98,11 +156,18 @@ export function ActivityPage() {
   const [providerLookup, setProviderLookup] = useState("");
   const [providerJobs, setProviderJobs] = useState<Job[]>([]);
   const [providerLoading, setProviderLoading] = useState(false);
+  const [escrowConfigured, setEscrowConfigured] = useState(false);
+  const [escrowGenesisHash, setEscrowGenesisHash] = useState("");
+  const [deliveryUris, setDeliveryUris] = useState<Record<string, string>>({});
+  const [deliveryDigests, setDeliveryDigests] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
+      const config = await request<{ configured: boolean; genesisHash: string | null }>("/jobs/escrow/config");
+      setEscrowConfigured(config.configured);
+      setEscrowGenesisHash(config.genesisHash?.toLowerCase() ?? "");
       const current = await request<Session>("/jobs/auth/session");
       setSession(current);
       if (current.authenticated) {
@@ -162,6 +227,16 @@ export function ActivityPage() {
     }
   }
 
+  async function reloadProviderJobs() {
+    if (!providerLookup.trim()) return;
+    try {
+      const result = await request<{ jobs: Job[] }>(`/jobs/provider/${encodeURIComponent(providerLookup.trim())}`);
+      setProviderJobs(result.jobs);
+    } catch {
+      setProviderJobs([]);
+    }
+  }
+
   async function authorizeProviderJob(job: Job) {
     setWorking(true);
     setError("");
@@ -181,10 +256,233 @@ export function ActivityPage() {
         { method: "POST", body: JSON.stringify({ challengeId: challenge.challengeId, signature }) },
       );
       setNotice(`Provider owner authorization verified for ${job.agreement.jobId}. No payment was made.`);
-      const refreshed = await request<{ jobs: Job[] }>(`/jobs/provider/${encodeURIComponent(providerLookup.trim())}`);
-      setProviderJobs(refreshed.jobs);
+      await reloadProviderJobs();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Provider authorization failed.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function confirmFunding(job: Job, transactionHash: string) {
+    const result = await request<{ status: "pending" | "verified"; job?: Job }>(
+      `/jobs/${encodeURIComponent(job.agreement.jobId)}/funding/confirm`,
+      {
+        method: "POST",
+        body: JSON.stringify({ transactionHash }),
+      },
+    );
+    await refresh();
+    if (result.status === "verified") {
+      setNotice(`Funding verified on Concordium. Transaction ${transactionHash.slice(0, 12)}…`);
+    } else {
+      setNotice("The funding transaction has been submitted. Pact is waiting for Concordium finality. Verify it again shortly.");
+    }
+  }
+
+  async function fundJob(job: Job) {
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      if (!escrowConfigured) throw new Error("The Concordium escrow contract is not configured on this deployment yet.");
+      if (!session.account || session.account !== job.agreement.buyerAccount)
+        throw new Error("Connect the buyer account that created this agreement before funding.");
+      const prepared = await request<PreparedEscrowCall>(
+        `/jobs/${encodeURIComponent(job.agreement.jobId)}/funding/prepare`,
+        { method: "POST" },
+      );
+      const transactionHash = await sendEscrowUpdate(session.account, prepared, escrowGenesisHash);
+      await confirmFunding(job, transactionHash);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The escrow funding transaction could not be submitted.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function verifyFunding(job: Job) {
+    if (!job.fundingSubmission?.transactionHash) return;
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      await confirmFunding(job, job.fundingSubmission.transactionHash);
+    } catch (cause) {
+      await refresh();
+      setError(cause instanceof Error ? cause.message : "Funding verification failed.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function signDeliveryReceipt(job: Job) {
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      if (!session.account || session.account !== job.agreement.providerOwnerAccount)
+        throw new Error("Connect the verified CIS-8004 provider owner account before signing delivery evidence.");
+      const wallet = window.concordium;
+      if (!wallet) throw new Error("Concordium Wallet for Web was not detected.");
+      const outputUri = deliveryUris[job.agreement.jobId]?.trim();
+      const outputDigest = deliveryDigests[job.agreement.jobId]?.trim();
+      if (!outputUri || !outputDigest) throw new Error("Enter the HTTPS deliverable URL and its SHA-256 digest.");
+      const challenge = await request<{ challengeId: string; message: string }>(
+        `/jobs/${encodeURIComponent(job.agreement.jobId)}/delivery/receipt/challenge`,
+        { method: "POST", body: JSON.stringify({ outputUri, outputDigest }) },
+      );
+      const signature = await wallet.signMessage(session.account, challenge.message);
+      await request(
+        `/jobs/${encodeURIComponent(job.agreement.jobId)}/delivery/receipt/verify`,
+        { method: "POST", body: JSON.stringify({ challengeId: challenge.challengeId, signature }) },
+      );
+      setNotice("Provider-signed delivery receipt verified. Submit the delivery transaction to commit its digest on-chain.");
+      await refresh();
+      await reloadProviderJobs();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The delivery receipt could not be signed.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function confirmDelivery(job: Job, transactionHash: string) {
+    const result = await request<{ status: "pending" | "verified" }>(
+      `/jobs/${encodeURIComponent(job.agreement.jobId)}/delivery/confirm`,
+      { method: "POST", body: JSON.stringify({ transactionHash }) },
+    );
+    await refresh();
+    await reloadProviderJobs();
+    setNotice(result.status === "verified"
+      ? `Delivery verified on Concordium. Transaction ${transactionHash.slice(0, 12)}…`
+      : "The delivery transaction was submitted. Pact is waiting for Concordium finality.");
+  }
+
+  async function submitDelivery(job: Job) {
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      if (!session.account) throw new Error("Connect the provider owner or registered payout wallet first.");
+      const prepared = await request<PreparedEscrowCall>(
+        `/jobs/${encodeURIComponent(job.agreement.jobId)}/delivery/prepare`,
+        { method: "POST" },
+      );
+      const transactionHash = await sendEscrowUpdate(session.account, prepared, escrowGenesisHash);
+      await confirmDelivery(job, transactionHash);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The delivery transaction could not be submitted.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function verifyDelivery(job: Job) {
+    if (!job.deliverySubmission?.transactionHash) return;
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      await confirmDelivery(job, job.deliverySubmission.transactionHash);
+    } catch (cause) {
+      await refresh();
+      await reloadProviderJobs();
+      setError(cause instanceof Error ? cause.message : "Delivery verification failed.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function confirmSettlement(job: Job, transactionHash: string, mode: "accept" | "auto_release") {
+    const result = await request<{ status: "pending" | "verified" }>(
+      `/jobs/${encodeURIComponent(job.agreement.jobId)}/settlement/confirm`,
+      { method: "POST", body: JSON.stringify({ transactionHash, mode }) },
+    );
+    await refresh();
+    await reloadProviderJobs();
+    setNotice(result.status === "verified"
+      ? `Escrow settlement verified on Concordium. Transaction ${transactionHash.slice(0, 12)}…`
+      : "The settlement transaction was submitted. Pact is waiting for Concordium finality.");
+  }
+
+  async function settleJob(job: Job) {
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      if (!session.account) throw new Error("Connect a Concordium account before settling this job.");
+      const prepared = await request<PreparedEscrowCall & { mode: "accept" | "auto_release" }>(
+        `/jobs/${encodeURIComponent(job.agreement.jobId)}/settlement/prepare`,
+        { method: "POST" },
+      );
+      const transactionHash = await sendEscrowUpdate(session.account, prepared, escrowGenesisHash);
+      await confirmSettlement(job, transactionHash, prepared.mode);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The settlement transaction could not be submitted.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function verifySettlement(job: Job) {
+    if (!job.settlementSubmission?.transactionHash) return;
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      await confirmSettlement(job, job.settlementSubmission.transactionHash, job.settlementSubmission.mode);
+    } catch (cause) {
+      await refresh();
+      await reloadProviderJobs();
+      setError(cause instanceof Error ? cause.message : "Settlement verification failed.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function confirmRefund(job: Job, transactionHash: string) {
+    const result = await request<{ status: "pending" | "verified" }>(
+      `/jobs/${encodeURIComponent(job.agreement.jobId)}/refund/confirm`,
+      { method: "POST", body: JSON.stringify({ transactionHash }) },
+    );
+    await refresh();
+    await reloadProviderJobs();
+    setNotice(result.status === "verified"
+      ? `Undelivered-job refund verified on Concordium. Transaction ${transactionHash.slice(0, 12)}…`
+      : "The refund transaction was submitted. Pact is waiting for Concordium finality.");
+  }
+
+  async function refundJob(job: Job) {
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      if (!session.account || session.account !== job.agreement.buyerAccount)
+        throw new Error("Connect the buyer account that funded this job before requesting a refund.");
+      const prepared = await request<PreparedEscrowCall>(
+        `/jobs/${encodeURIComponent(job.agreement.jobId)}/refund/prepare`,
+        { method: "POST" },
+      );
+      const transactionHash = await sendEscrowUpdate(session.account, prepared, escrowGenesisHash);
+      await confirmRefund(job, transactionHash);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The refund transaction could not be submitted.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function verifyRefund(job: Job) {
+    if (!job.refundSubmission?.transactionHash) return;
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      await confirmRefund(job, job.refundSubmission.transactionHash);
+    } catch (cause) {
+      await refresh();
+      setError(cause instanceof Error ? cause.message : "Refund verification failed.");
     } finally {
       setWorking(false);
     }
@@ -243,7 +541,7 @@ export function ActivityPage() {
           <h1>Jobs</h1>
           <p>Create fixed-price agreements and inspect the records tied to your Concordium account.</p>
         </div>
-        <span className="workspace-readonly-pill">ESCROW ACTIONS NOT YET ENABLED</span>
+        <span className="workspace-readonly-pill">{escrowConfigured ? "CONCORDIUM TESTNET CONFIGURED" : "ESCROW CONTRACT NOT CONFIGURED"}</span>
       </div>
 
       <section className="workspace-panel">
@@ -264,7 +562,7 @@ export function ActivityPage() {
 
       <section className="workspace-section">
         <div className="workspace-section-heading">
-          <div><h2>Your job agreements</h2><p>Job records are stored by Pact. Escrow status will only be shown after contract-state verification is connected.</p></div>
+          <div><h2>Your job agreements</h2><p>Funding, delivery, settlement, and refund states advance only after finalized Concordium event verification.</p></div>
           {session.authenticated && <button type="button" className="workspace-primary-button" onClick={() => setShowCreate((value) => !value)}><Plus size={15}/>{showCreate ? "Close form" : "Create job"}</button>}
         </div>
 
@@ -295,6 +593,45 @@ export function ActivityPage() {
               <div className="workspace-job-meta"><span>job {short(job.agreement.jobId)}</span><span>provider {short(job.agreement.providerAgentId)}</span><span>delivery by {new Date(job.agreement.deliveryDeadline).toLocaleString()}</span></div>
               <div className="workspace-job-hash"><small>TERMS HASH</small><code>{job.agreement.termsHash}</code></div>
               <div className={job.ownerAuthorization ? "workspace-payment-state is-enabled" : "workspace-payment-state is-disabled"}><i/>{job.ownerAuthorization ? "Provider owner authorization verified" : "Awaiting provider owner authorization"}</div>
+              {job.status === "CREATED" && job.ownerAuthorization && (
+                <div className="workspace-job-actions">
+                  {job.fundingSubmission
+                    ? <button className="workspace-primary-button" type="button" disabled={working} onClick={() => verifyFunding(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <RefreshCw size={15}/>} Verify funding transaction</button>
+                    : <button className="workspace-primary-button" type="button" disabled={working || !escrowConfigured} onClick={() => fundJob(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <Wallet size={15}/>} Fund escrow</button>}
+                </div>
+              )}
+              {job.status === "FUNDED" && job.fundingEvidence && (
+                <div className="workspace-payment-state is-enabled"><i/> Funding finalized on Concordium · {short(job.fundingEvidence.transactionHash)}</div>
+              )}
+              {job.status === "DELIVERED" && job.deliveryEvidence && (
+                <div className="workspace-payment-state is-enabled"><i/> Delivery finalized on Concordium · {short(job.deliveryEvidence.transactionHash)}</div>
+              )}
+              {job.deliveryReceipt && <a className="workspace-deliverable-link" href={job.deliveryReceipt.outputUri} target="_blank" rel="noreferrer">Open provider-signed deliverable</a>}
+              {job.deliveryEvidence && <a className="workspace-deliverable-link" href={`/api/evidence/${encodeURIComponent(job.agreement.jobId)}`} target="_blank" rel="noreferrer">Open portable evidence bundle</a>}
+              {job.status === "RELEASED" && job.settlementEvidence && (
+                <div className="workspace-payment-state is-enabled"><i/> Provider payout finalized · {short(job.settlementEvidence.transactionHash)}</div>
+              )}
+              {job.status === "REFUNDED" && job.refundEvidence && (
+                <div className="workspace-payment-state is-enabled"><i/> Buyer refund finalized · {short(job.refundEvidence.transactionHash)}</div>
+              )}
+              {job.status === "DELIVERED" && job.acceptanceDeadline && session.account && (
+                <div className="workspace-job-actions">
+                  {job.settlementSubmission && (job.settlementSubmission.mode === "auto_release" || session.account === job.agreement.buyerAccount)
+                    ? <button className="workspace-primary-button" type="button" disabled={working} onClick={() => verifySettlement(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <RefreshCw size={15}/>} Verify settlement</button>
+                    : !job.settlementSubmission && (session.account === job.agreement.buyerAccount || (session.account === job.agreement.providerOwnerAccount && Date.now() > Date.parse(job.acceptanceDeadline)))
+                      ? <button className="workspace-primary-button" type="button" disabled={working || !escrowConfigured} onClick={() => settleJob(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <Wallet size={15}/>} {Date.now() > Date.parse(job.acceptanceDeadline) ? "Trigger timeout release" : "Accept and release payment"}</button>
+                      : null}
+                </div>
+              )}
+              {job.status === "FUNDED" && session.account === job.agreement.buyerAccount && Date.now() > Date.parse(job.agreement.deliveryDeadline) && !job.deliverySubmission && (
+                <div className="workspace-job-actions">
+                  {job.refundSubmission
+                    ? <button className="workspace-primary-button" type="button" disabled={working} onClick={() => verifyRefund(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <RefreshCw size={15}/>} Verify refund</button>
+                    : <button className="workspace-primary-button" type="button" disabled={working || !escrowConfigured} onClick={() => refundJob(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <Wallet size={15}/>} Refund undelivered job</button>}
+                </div>
+              )}
+              {job.status === "FUNDED" && job.deliverySubmission && <small className="workspace-muted">A provider delivery transaction is pending finality. Reconcile it before attempting a refund.</small>}
+              {!escrowConfigured && job.status === "CREATED" && <small className="workspace-muted">The escrow contract address and module schema must be configured before this job can be funded.</small>}
               <div className="workspace-job-events">{job.events.length ? job.events.map((item, index) => <span key={index}>{item.type} · {new Date(item.at).toLocaleString()}</span>) : <span>Agreement created · awaiting job-bound owner authorization and escrow funding</span>}</div>
             </article>
           ))}</div>}
@@ -319,7 +656,63 @@ export function ActivityPage() {
               {job.ownerAuthorization
                 ? <div className="workspace-payment-state is-enabled"><i/> Owner authorization verified</div>
                 : <button className="workspace-primary-button" type="button" disabled={working || session.account !== job.agreement.providerOwnerAccount} onClick={() => authorizeProviderJob(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <ShieldCheck size={15}/>} Sign job authorization</button>}
-              <small className="workspace-muted">This signature authorizes the provider agent for this job's terms only. It does not authorize CCD transfers.</small>
+              {job.status === "FUNDED" && !job.deliveryReceipt && session.account === job.agreement.providerOwnerAccount && (
+                <div className="workspace-job-form workspace-delivery-form">
+                  <label htmlFor={`delivery-uri-${job.agreement.jobId}`}>Deliverable HTTPS URL</label>
+                  <input
+                    id={`delivery-uri-${job.agreement.jobId}`}
+                    type="url"
+                    required
+                    value={deliveryUris[job.agreement.jobId] ?? ""}
+                    onChange={(event) => setDeliveryUris((current) => ({ ...current, [job.agreement.jobId]: event.target.value }))}
+                    placeholder="https://…"
+                  />
+                  <label htmlFor={`delivery-digest-${job.agreement.jobId}`}>Deliverable SHA-256 digest</label>
+                  <input
+                    id={`delivery-digest-${job.agreement.jobId}`}
+                    required
+                    value={deliveryDigests[job.agreement.jobId] ?? ""}
+                    onChange={(event) => setDeliveryDigests((current) => ({ ...current, [job.agreement.jobId]: event.target.value }))}
+                    placeholder="64 hexadecimal characters"
+                    pattern="^(0x)?[0-9a-fA-F]{64}$"
+                  />
+                  <small className="workspace-muted">Sign the exact URL and digest with the registered provider-owner account. The digest should be SHA-256 of the final deliverable file.</small>
+                  <button className="workspace-primary-button" type="button" disabled={working} onClick={() => signDeliveryReceipt(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <ShieldCheck size={15}/>} Sign delivery receipt</button>
+                </div>
+              )}
+              {job.deliveryReceipt && (
+                <>
+                  <div className="workspace-payment-state is-enabled"><i/> Provider-signed receipt verified · SHA-256 {short(job.deliveryReceipt.outputDigest)}</div>
+                  <a className="workspace-deliverable-link" href={job.deliveryReceipt.outputUri} target="_blank" rel="noreferrer">Open signed deliverable</a>
+                  {job.deliveryEvidence && <a className="workspace-deliverable-link" href={`/api/evidence/${encodeURIComponent(job.agreement.jobId)}`} target="_blank" rel="noreferrer">Open portable evidence bundle</a>}
+                </>
+              )}
+              {job.status === "FUNDED" && job.deliveryReceipt && (
+                <div className="workspace-job-actions">
+                  {job.deliverySubmission
+                    ? <button className="workspace-primary-button" type="button" disabled={working} onClick={() => verifyDelivery(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <RefreshCw size={15}/>} Verify delivery transaction</button>
+                    : <button className="workspace-primary-button" type="button" disabled={working || !escrowConfigured} onClick={() => submitDelivery(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <Wallet size={15}/>} Submit delivery on-chain</button>}
+                </div>
+              )}
+              {job.status === "DELIVERED" && job.deliveryEvidence && (
+                <div className="workspace-payment-state is-enabled"><i/> Delivery finalized · {short(job.deliveryEvidence.transactionHash)}</div>
+              )}
+              {job.status === "RELEASED" && job.settlementEvidence && (
+                <div className="workspace-payment-state is-enabled"><i/> Provider payout finalized · {short(job.settlementEvidence.transactionHash)}</div>
+              )}
+              {job.status === "REFUNDED" && job.refundEvidence && (
+                <div className="workspace-payment-state is-enabled"><i/> Buyer refund finalized · {short(job.refundEvidence.transactionHash)}</div>
+              )}
+              {job.status === "DELIVERED" && job.acceptanceDeadline && Date.now() > Date.parse(job.acceptanceDeadline) && (
+                <div className="workspace-job-actions">
+                  {job.settlementSubmission?.mode === "auto_release"
+                    ? <button className="workspace-primary-button" type="button" disabled={working} onClick={() => verifySettlement(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <RefreshCw size={15}/>} Verify timeout release</button>
+                    : !job.settlementSubmission
+                      ? <button className="workspace-primary-button" type="button" disabled={working || !escrowConfigured} onClick={() => settleJob(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <Wallet size={15}/>} Trigger timeout release</button>
+                      : null}
+                </div>
+              )}
+              <small className="workspace-muted">The provider-owner signature authorizes this job's exact terms and delivery evidence. Concordium contract calls handle funding and settlement separately.</small>
             </article>
           ))}</div>}
         </section>
