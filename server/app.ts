@@ -106,7 +106,7 @@ export function createApp(
       c.set("mode", session.mode);
     } else if (
       !publicApiPaths.includes(c.req.path) &&
-      !(jobApi && (c.req.path === "/api/jobs" || c.req.path.startsWith("/api/jobs/"))) &&
+      !(jobApi && (c.req.path === "/api/jobs" || c.req.path.startsWith("/api/jobs/") || /^\/api\/agents\/[^/]+$/.test(c.req.path))) &&
       !/^\/api\/plans\/[^/]+$/.test(c.req.path)
     )
       throw new Fault(
