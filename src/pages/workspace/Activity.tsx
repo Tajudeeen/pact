@@ -229,8 +229,12 @@ export function ActivityPage() {
 
   async function reloadProviderJobs() {
     if (!providerLookup.trim()) return;
-    const result = await request<{ jobs: Job[] }>(`/jobs/provider/${encodeURIComponent(providerLookup.trim())}`);
-    setProviderJobs(result.jobs);
+    try {
+      const result = await request<{ jobs: Job[] }>(`/jobs/provider/${encodeURIComponent(providerLookup.trim())}`);
+      setProviderJobs(result.jobs);
+    } catch {
+      setProviderJobs([]);
+    }
   }
 
   async function authorizeProviderJob(job: Job) {
