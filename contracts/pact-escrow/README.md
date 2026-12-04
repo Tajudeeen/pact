@@ -24,4 +24,4 @@ cargo install --locked cargo-concordium
 cargo concordium build --out ./concordium-out/pact_escrow.wasm.v1
 ```
 
-No deployment address is recorded until a compiled module has been tested and deployed on Concordium testnet.
+A GitHub Actions workflow builds this module on changes to the contract crate. No successful Wasm build, integration test, or deployment address has been verified yet. Do not deploy this first-pass implementation before those gates pass.
