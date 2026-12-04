@@ -333,6 +333,8 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       return c.json({ code: "NOT_FOUND", message: "Job not found." }, 404);
     if (record.status !== "CREATED" || !record.ownerAuthorization)
       return c.json({ code: "JOB_NOT_READY", message: "The job must have a verified provider-owner authorization before funding." }, 409);
+    if (record.fundingSubmission)
+      return c.json({ code: "FUNDING_SUBMISSION_PENDING", message: "This job already has a funding transaction to verify. Do not submit a second funding transaction." }, 409);
     if (!deps.escrow?.schemaBase64 || !deps.escrow.contract?.index)
       return c.json({ code: "ESCROW_NOT_CONFIGURED", message: "The Pact escrow contract has not been configured for this deployment." }, 503);
     if (Date.parse(record.agreement.fundingDeadline) <= now().getTime())
