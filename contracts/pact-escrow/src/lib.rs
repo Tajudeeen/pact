@@ -67,7 +67,7 @@ fn undelivered_refund_available(job: &Job, now_ms: u64) -> bool {
 }
 
 #[derive(Serial, DeserialWithState)]
-#[concordium(state_parameter = S)]
+#[concordium(state_parameter = "S")]
 pub struct State<S: HasStateApi = StateApi> {
     jobs: StateMap<[u8; 32], Job, S>,
 }
