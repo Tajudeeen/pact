@@ -110,6 +110,12 @@ No staking, slashing, multi-jury arbitration, multi-chain reputation aggregation
 
 On-chain contract state is authoritative for escrow balances and settlement. Backend and frontend state must never be able to mark funds as released without chain-confirmed evidence.
 
+## Durable chain reconciliation
+
+The Pact Durable Object alarm also reconciles pending escrow submissions. It polls Concordium for funding, delivery, settlement, and refund transactions, checks the returned transaction hash and exact contract event, and advances the job projection only after the referenced block is finalized. Received or committed transactions remain pending. A finalized rejection clears only the matching pending submission so the relevant action can be retried.
+
+This recovery path covers delayed or missed client confirmation requests. It does not replace independent testnet verification of the deployed contract and each lifecycle path.
+
 ## Portable job evidence
 
 After a provider-signed delivery receipt and finalized delivery transaction exist, Pact exposes a shareable evidence bundle at `GET /api/evidence/:jobId`. Refunded jobs expose their funding and refund evidence through the same route.
