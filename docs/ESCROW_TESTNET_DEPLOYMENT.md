@@ -97,7 +97,7 @@ Do not fund a job until the buyer UI displays the exact CCD amount and provider 
 
 ## Current release boundary
 
-This runbook covers module deployment, empty-instance initialization, and configuration of the full v1 contract lifecycle. Source code now implements buyer funding, provider-owner-signed delivery receipts, provider delivery, buyer acceptance, acceptance-timeout release, undelivered refund, finalized-event reconciliation, public evidence lookup, and an independent evidence-verification CLI. No live escrow capability is claimed until the deployed address and matching schema are configured and real testnet transactions prove every path. Durable background reconciliation for missed or delayed transaction notifications remains a separate release gate. A successful deployment alone is not evidence that those flows work.
+This runbook covers module deployment, empty-instance initialization, and configuration of the full v1 contract lifecycle. Source code now implements buyer funding, provider-owner-signed delivery receipts, provider delivery, buyer acceptance, acceptance-timeout release, undelivered refund, finalized-event reconciliation, public evidence lookup, and an independent evidence-verification CLI. No live escrow capability is claimed until the deployed address and matching schema are configured and real testnet transactions prove every path. Durable Object alarm reconciliation is implemented for delayed or missed transaction notifications, but it still needs a live testnet run to prove recovery against real pending and finalized transactions. A successful deployment alone is not evidence that those flows work.
 
 ## Official references
 
