@@ -49,7 +49,7 @@ export class PactLane extends DurableObject<Cloudflare.Env> {
     const registryIndex = env.CONCORDIUM_AGENT_REGISTRY_INDEX || "12802";
     const registrySubindex = env.CONCORDIUM_AGENT_REGISTRY_SUBINDEX || "0";
     this.jobRegistry = new ConcordiumMcpAgentResolver({
-      registryId: `${registryIndex},${registrySubindex}`,
+      registryId: `contract:${registryIndex}/${registrySubindex}`,
     });
     this.jobAuth = new ConcordiumJobAuth(
       this.store,
