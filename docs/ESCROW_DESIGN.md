@@ -2,18 +2,24 @@
 
 ## Status
 
-A first-pass Rust contract exists at `contracts/pact-escrow`, but it has not yet passed a Wasm build, integration tests, or testnet deployment. No production escrow capability is claimed. Do not expose a "funded", "released", or "refunded" production state until the deployed contract and transaction are independently verified.
+The first native-CCD Rust contract is implemented at `contracts/pact-escrow`. The dedicated GitHub Actions workflow has passed Concordium entrypoint integration tests and produced the schema-embedded Wasm artifact for the PR #22 source commit merged into `main`.
+
+This is source and local-execution verification only. The contract has not yet been deployed to Concordium testnet, and live browser-to-chain funding or settlement has not been demonstrated. Do not expose a funded, released, or refunded production state until a deployed contract and finalized transaction are independently verified.
+
+CI evidence:
+- https://github.com/Tajudeeen/pact/actions/runs/47311925198
+- https://github.com/Tajudeeen/pact/pull/22
 
 ## Design goal
 
-Hold one fixed-price job payment under deterministic rules. Make funding, release, and refund verifiable from Concordium contract state.
+Hold one fixed-price job payment under deterministic rules. Make funding, release, and refund verifiable from Concordium contract state and finalized transactions.
 
 ## State model
 
 ```text
 CREATED
   └─ buyer funds exact agreement ─> FUNDED
-       ├─ provider submits signed delivery ─> DELIVERED
+       ├─ provider submits delivery digest ─> DELIVERED
        │    ├─ buyer accepts before deadline ─> RELEASED
        │    └─ acceptance window expires ─> RELEASED
        └─ job deadline expires without delivery ─> REFUNDED
@@ -23,18 +29,20 @@ A disputed state is intentionally excluded from the first contract unless a real
 
 ## Agreement binding
 
-The contract must store or verify a commitment to:
-- job ID;
-- buyer account;
-- provider payout account;
-- provider agent identifier;
-- terms hash;
-- exact asset and amount;
-- delivery deadline;
-- acceptance deadline;
-- protocol version.
+The backend and transaction builder must bind:
+- Job ID.
+- Buyer account.
+- Provider payout account.
+- Provider agent identifier commitment.
+- Canonical terms hash.
+- Exact native CCD amount in microCCD.
+- Funding deadline.
+- Delivery deadline.
+- Acceptance window.
+- Concordium testnet and deployed contract address.
+- Protocol version.
 
-The funding call must reject duplicate job IDs, incorrect senders, incorrect native-CCD amount, expired terms, and unsupported networks. The first release accepts native CCD only. The backend must verify that the terms hash commits to the same buyer, provider, amount, deadlines, and agent registration supplied to the contract. The contract stores that commitment but does not independently recompute the backend's SHA-256 JSON encoding.
+The funding call must reject duplicate job IDs, incorrect senders, incorrect native-CCD amount, expired terms, and unsupported networks. The contract stores the terms commitment but does not independently recompute the backend's canonical SHA-256 agreement encoding. The backend must re-resolve the active CIS-8004 registration immediately before funding and compare its owner and payout wallet with the immutable agreement and the provider's job-bound owner authorization.
 
 ## Transitions
 
@@ -44,8 +52,9 @@ Preconditions:
 - Job does not exist.
 - Current time is before the funding cutoff.
 - Sender is the buyer named in the agreement.
-- Attached amount and asset exactly match the agreement.
-- Terms commitment is valid.
+- Attached CCD amount exactly matches the committed microCCD amount.
+- Terms and provider commitments are non-zero.
+- Backend has revalidated the current provider registration, owner authorization, and payout wallet.
 
 Effects:
 - Funds are held by the contract.
@@ -58,7 +67,7 @@ Preconditions:
 - State is FUNDED.
 - Caller is the fixed provider payout account recorded at funding.
 - Delivery is before the deadline.
-- Receipt commits to the exact job ID and terms hash.
+- Output digest is non-zero and bound to the provider-signed delivery receipt off-chain.
 
 Effects:
 - State becomes DELIVERED.
@@ -116,36 +125,26 @@ Effects:
 
 ## Integration boundary
 
-x402 is a payment request and payment proof/settlement protocol. It does not by itself provide conditional escrow. The chosen Concordium x402 Exact scheme must be checked against the actual escrow funding method before integration. If x402 settles directly to a seller account, it cannot be described as escrow.
+x402 is a payment request and payment proof/settlement protocol. It does not by itself provide conditional escrow. If an x402 scheme settles directly to a seller account, it cannot be described as escrow.
 
 ## Test matrix
 
-- Exact valid funding succeeds.
-- Wrong buyer or provider caller fails.
-- Attached CCD amount that differs from the committed microCCD amount fails.
-- Non-native-CCD funding is impossible because the first release accepts only native CCD.
-- Duplicate funding fails without additional transfer.
-- Delivery before funding fails.
-- A caller other than the fixed provider payout account cannot deliver.
-- Delivery after deadline fails.
-- Buyer acceptance before delivery fails.
-- Non-buyer acceptance fails.
-- Acceptance after deadline fails.
-- Acceptance-timeout release before deadline fails.
-- Acceptance-timeout release after deadline pays the fixed provider exactly once.
-- Undelivered-job refund before deadline fails.
-- Undelivered-job refund after deadline returns funds to the buyer exactly once.
-- Transfer failure does not advance state.
-- Released/refunded jobs cannot transition again.
-- Contract balance covers all open escrow liabilities.
+The current integration suite covers:
+- Exact valid funding and contract balance increase.
+- Wrong attached amount and duplicate funding rejection.
+- Provider-only delivery and zero digest rejection.
+- Buyer acceptance and exact provider payout.
+- Acceptance-timeout release blocked before expiry and available after expiry.
+- Buyer-only undelivered refund after the delivery deadline.
+- Repeat settlement rejection after release.
+
+Additional release checks still required:
+- Explicit wrong buyer and wrong provider cases for every applicable entrypoint.
+- Acceptance exactly at and immediately after the deadline.
+- Transfer-failure rollback behavior.
+- Contract liability accounting across multiple simultaneously funded jobs.
+- Independent verification of emitted event payloads and view-state transitions.
 
 ## Release gate
 
-Do not call escrow complete until the contract compiles, unit tests pass, deployment address is recorded, testnet transactions prove each terminal path, and a third party can inspect the contract state and transaction history.
-
-
-## Implementation checkpoint
-
-A first Rust contract crate now exists at `contracts/pact-escrow`. It accepts native CCD funding, stores each job in a state map, authorizes delivery from the fixed provider account, releases funds on buyer acceptance or acceptance timeout, and refunds undelivered jobs to the buyer after the delivery deadline. It emits off-chain events and exposes a read-only job view.
-
-The module has not yet passed a Rust/Wasm build or Concordium integration tests. A dedicated GitHub Actions workflow now builds the Wasm module. Do not deploy or call this production-ready until that workflow passes and the contract has integration tests covering authorization, duplicate funding, exact transfer amounts, timeout boundaries, failed transfers, and terminal-state replay.
+Do not call escrow complete until the contract compiles, integration tests pass, deployment address is recorded, testnet transactions prove each terminal path, and a third party can inspect the contract state and transaction history.
