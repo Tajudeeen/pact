@@ -86,7 +86,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
   const createId = deps.createId ?? (() => globalThis.crypto.randomUUID());
 
   async function requirePrincipal(request: Request): Promise<JobPrincipal> {
-    const resolver = deps.principal ?? deps.auth;
+    const resolver = deps.auth ?? deps.principal;
     const principal = resolver ? await resolver.resolve(request) : null;
     if (!principal || !validAccount(principal.account))
       throw new JobHttpError(401, "SIGN_IN_REQUIRED", "Sign in with a Concordium account first.");
