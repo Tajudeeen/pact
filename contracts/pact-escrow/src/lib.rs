@@ -27,7 +27,7 @@ pub struct DeliverParams {
     pub output_digest: [u8; 32],
 }
 
-#[derive(Serialize, SchemaType, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserial, SchemaType, Clone, Copy, PartialEq, Eq)]
 pub enum JobStatus {
     Funded,
     Delivered,
@@ -35,7 +35,7 @@ pub enum JobStatus {
     Refunded,
 }
 
-#[derive(Serialize, SchemaType, Clone, Copy)]
+#[derive(Serialize, Deserial, SchemaType, Clone, Copy)]
 pub struct Job {
     pub buyer: AccountAddress,
     pub provider: AccountAddress,
@@ -231,6 +231,7 @@ fn deliver(
     ensure!(job.status == JobStatus::Funded, ContractError::InvalidStatus);
     ensure!(ctx.sender().matches_account(&job.provider), ContractError::NotProvider);
     ensure!(now <= job.delivery_deadline_ms, ContractError::DeliveryDeadlinePassed);
+    ensure!(params.output_digest != [0u8; 32], ContractError::InvalidCommitment);
 
     job.status = JobStatus::Delivered;
     job.delivered_at_ms = now;
