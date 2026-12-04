@@ -5,6 +5,9 @@ import { RecordStore } from "../server/records";
 import { DurableSqlDatabase } from "./sqlite";
 import { PactService } from "../server/service";
 import { createApp } from "../server/app";
+import { ConcordiumJobAuth } from "../server/jobs/auth";
+import { ConcordiumMcpAgentResolver } from "../server/access/concordium-registry-mcp";
+import { fetchConcordiumAccountInfo, verifyConcordiumMessageSignature } from "./access-api";
 import { DreamDex } from "../server/dreamdex";
 import type { Intent } from "../src/core/types";
 import assets from "./assets.generated.json";
@@ -30,6 +33,8 @@ export class PactMarketFeed extends DurableObject<Cloudflare.Env> {
 const terminal = new Set(["blocked", "rejected", "closed"]);
 export class PactLane extends DurableObject<Cloudflare.Env> {
   private store: RecordStore;
+  private jobAuth: ConcordiumJobAuth;
+  private jobRegistry: ConcordiumMcpAgentResolver;
   private service?: PactService;
   private venue: DreamDex | null = null;
   private queue: Promise<void> = Promise.resolve();
@@ -39,6 +44,25 @@ export class PactLane extends DurableObject<Cloudflare.Env> {
     this.store = new RecordStore(
       new DurableSqlDatabase(ctx.storage.sql),
       (fn) => ctx.storage.transactionSync(fn),
+    );
+    const registryIndex = env.CONCORDIUM_AGENT_REGISTRY_INDEX || "12802";
+    const registrySubindex = env.CONCORDIUM_AGENT_REGISTRY_SUBINDEX || "0";
+    this.jobRegistry = new ConcordiumMcpAgentResolver({
+      registryId: `${registryIndex},${registrySubindex}`,
+    });
+    this.jobAuth = new ConcordiumJobAuth(
+      this.store,
+      {
+        getAccountInfo: async (accountAddress, network) => {
+          if (network !== "ccd:4221332d34e1694168c2a0c0b3fd0f27")
+            throw new Error("TrustBond job login is currently testnet-only.");
+          return fetchConcordiumAccountInfo(accountAddress);
+        },
+      },
+      {
+        verifyMessageSignature: async (message, signature, accountInfo) =>
+          verifyConcordiumMessageSignature(message, "", signature, accountInfo),
+      },
     );
   }
   private exclusive<T>(task: () => Promise<T>): Promise<T> {
@@ -118,6 +142,13 @@ export class PactLane extends DurableObject<Cloudflare.Env> {
         this.venue?.key?.address ?? null,
         this.env.PACT_TESTNET_OWNER || undefined,
         this.rates,
+        undefined,
+        undefined,
+        {
+          auth: this.jobAuth,
+          registry: this.jobRegistry,
+          origin: this.env.PACT_ORIGIN,
+        },
       );
       try {
         // Persist a wakeup before a mutation can create work. An eviction after
