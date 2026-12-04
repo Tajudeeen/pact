@@ -92,9 +92,9 @@ function hexBytes(value: string): Uint8Array | null {
   return new Uint8Array(normalized.match(/.{2}/g)!.map((byte) => Number.parseInt(byte, 16)));
 }
 
-function readU64BigEndian(bytes: Uint8Array, offset: number): string {
+function readU64LittleEndian(bytes: Uint8Array, offset: number): string {
   let value = 0n;
-  for (let index = 0; index < 8; index++)
+  for (let index = 7; index >= 0; index--)
     value = (value << 8n) | BigInt(bytes[offset + index]!);
   return value.toString();
 }
@@ -114,7 +114,7 @@ function decodeFundedEvent(eventHex: string) {
   const buyer = take32();
   const provider = take32();
   const providerOwner = take32();
-  const amountMicroCcd = readU64BigEndian(bytes, offset);
+  const amountMicroCcd = readU64LittleEndian(bytes, offset);
   return { jobIdHash, termsHash, buyer, provider, providerOwner, amountMicroCcd };
 }
 
