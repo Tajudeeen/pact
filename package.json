@@ -11,7 +11,6 @@
     "dev": "pnpm build && node scripts/cloudflare-assets.mjs && wrangler dev --port 8788",
     "dev:web": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
-    "start": "node --import tsx --env-file-if-exists=.env scripts/start.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
