@@ -60,7 +60,7 @@ Preconditions:
 Effects:
 - Funds are held by the contract.
 - State becomes FUNDED.
-- A funding event is emitted.
+- A funding event is emitted with the job ID, terms hash, provider-agent hash, buyer, provider payout account, provider owner account, and exact amount.
 
 ### Deliver
 
