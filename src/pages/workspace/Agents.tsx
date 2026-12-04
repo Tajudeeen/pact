@@ -17,7 +17,7 @@ export function Agents() {
     setError("");
     setResult(null);
     try {
-      setResult(await accessApi<unknown>(`/access/registry/${encodeURIComponent(token.trim())}`));
+      setResult(await accessApi<unknown>(`/agents/${encodeURIComponent(token.trim())}`));
     } catch (cause) {
       setError((cause as Error).message || "Registry lookup failed.");
     } finally {
@@ -36,7 +36,7 @@ export function Agents() {
           <small>The lookup validates the configured registry record and Agent Card. It does not prove that the owner authorized a specific job.</small>
         </form>
         {error && <div className="workspace-inline-error" role="alert">{error}</div>}
-        {result !== null && <div className="workspace-result"><div className="workspace-result-heading"><ShieldCheck size={16}/><strong>Live registry evidence</strong><span>LIVE RESPONSE</span></div><pre>{JSON.stringify(result, null, 2)}</pre></div>}
+        {result !== null && <div className="workspace-result"><div className="workspace-result-heading"><ShieldCheck size={16}/><strong>Trusted registry response</strong><span>LIVE RESPONSE</span></div><pre>{JSON.stringify(result, null, 2)}</pre></div>}
       </section>
       <div className="workspace-notice"><ShieldCheck size={17}/><p><strong>Trust boundary.</strong> This is the reusable identity foundation. Before a job is funded, the job flow must bind a fresh owner proof to the exact job terms and re-check the current agentWallet.</p></div>
     </div>
