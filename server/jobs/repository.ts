@@ -116,6 +116,25 @@ export class SqlJobRepository {
     return this.list("provider_agent_id", agentId, limit);
   }
 
+  listPendingSubmissions(limit = 50): JobRecord[] {
+    const safeLimit = Number.isFinite(limit)
+      ? Math.max(1, Math.min(200, Math.trunc(limit)))
+      : 50;
+    const rows = this.store.db.prepare(
+      "SELECT state_json FROM pact_jobs WHERE status IN ('CREATED', 'FUNDED', 'DELIVERED') ORDER BY updated_at ASC LIMIT ?",
+    ).all(safeLimit) as { state_json: string }[];
+    return rows
+      .map((row) => JSON.parse(row.state_json) as JobRecord)
+      .filter((record) =>
+        Boolean(
+          record.fundingSubmission ||
+          record.deliverySubmission ||
+          record.settlementSubmission ||
+          record.refundSubmission
+        )
+      );
+  }
+
   private list(column: "buyer_account" | "provider_agent_id", value: string, limit: number): JobRecord[] {
     const safeLimit = Number.isFinite(limit)
       ? Math.max(1, Math.min(100, Math.trunc(limit)))
