@@ -127,6 +127,12 @@ async function main() {
   assert(agreement.network === "concordium-testnet" && agreement.asset === "CCD", "Evidence is not for the Pact Concordium testnet CCD release.");
   assert(Boolean(deliveryReceipt) === Boolean(evidence.delivery), "Delivery receipt and delivery chain evidence must either both exist or both be absent.");
   assert(!(evidence.refund && deliveryReceipt), "A refunded job cannot also contain a completed delivery receipt.");
+  if (evidence.status === "RELEASED")
+    assert(Boolean(deliveryReceipt && evidence.delivery && evidence.settlement && !evidence.refund), "Released job evidence is incomplete or contradictory.");
+  if (evidence.status === "REFUNDED")
+    assert(Boolean(evidence.refund && !evidence.settlement && !deliveryReceipt), "Refunded job evidence is incomplete or contradictory.");
+  if (evidence.status === "DELIVERED")
+    assert(Boolean(deliveryReceipt && evidence.delivery && !evidence.settlement && !evidence.refund), "Delivered job evidence is incomplete or contradictory.");
 
   if (deliveryReceipt) {
     assert(deliveryReceipt.providerOwnerAccount === agreement.providerOwnerAccount, "Receipt signer does not match the agreement's provider owner.");
