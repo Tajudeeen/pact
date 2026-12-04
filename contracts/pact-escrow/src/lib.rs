@@ -231,6 +231,7 @@ fn deliver(
     ensure!(job.status == JobStatus::Funded, ContractError::InvalidStatus);
     ensure!(ctx.sender().matches_account(&job.provider), ContractError::NotProvider);
     ensure!(now <= job.delivery_deadline_ms, ContractError::DeliveryDeadlinePassed);
+    ensure!(params.output_digest != [0u8; 32], ContractError::InvalidCommitment);
 
     job.status = JobStatus::Delivered;
     job.delivered_at_ms = now;

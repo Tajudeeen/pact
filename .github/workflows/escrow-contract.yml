@@ -35,13 +35,10 @@ jobs:
       - name: Install cargo-concordium
         run: cargo install --locked cargo-concordium
 
-      - name: Run contract unit tests
-        run: cargo test
-
-      - name: Build Concordium module
+      - name: Run contract integration tests and build module
         run: |
           mkdir -p concordium-out
-          cargo concordium build --out ./concordium-out/pact_escrow.wasm.v1
+          cargo concordium test --out ./concordium-out/pact_escrow.wasm.v1
 
       - name: Upload contract module
         uses: actions/upload-artifact@v4
