@@ -277,6 +277,7 @@ export function ActivityPage() {
     try {
       await confirmFunding(job, job.fundingSubmission.transactionHash);
     } catch (cause) {
+      await refresh();
       setError(cause instanceof Error ? cause.message : "Funding verification failed.");
     } finally {
       setWorking(false);
