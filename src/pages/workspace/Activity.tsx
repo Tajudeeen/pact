@@ -558,7 +558,7 @@ export function ActivityPage() {
 
       <section className="workspace-section">
         <div className="workspace-section-heading">
-          <div><h2>Your job agreements</h2><p>Job records are stored by Pact. Escrow status will only be shown after contract-state verification is connected.</p></div>
+          <div><h2>Your job agreements</h2><p>Funding, delivery, settlement, and refund states advance only after finalized Concordium event verification.</p></div>
           {session.authenticated && <button type="button" className="workspace-primary-button" onClick={() => setShowCreate((value) => !value)}><Plus size={15}/>{showCreate ? "Close form" : "Create job"}</button>}
         </div>
 
@@ -599,6 +599,32 @@ export function ActivityPage() {
               {job.status === "FUNDED" && job.fundingEvidence && (
                 <div className="workspace-payment-state is-enabled"><i/> Funding finalized on Concordium · {short(job.fundingEvidence.transactionHash)}</div>
               )}
+              {job.status === "DELIVERED" && job.deliveryEvidence && (
+                <div className="workspace-payment-state is-enabled"><i/> Delivery finalized on Concordium · {short(job.deliveryEvidence.transactionHash)}</div>
+              )}
+              {job.status === "RELEASED" && job.settlementEvidence && (
+                <div className="workspace-payment-state is-enabled"><i/> Provider payout finalized · {short(job.settlementEvidence.transactionHash)}</div>
+              )}
+              {job.status === "REFUNDED" && job.refundEvidence && (
+                <div className="workspace-payment-state is-enabled"><i/> Buyer refund finalized · {short(job.refundEvidence.transactionHash)}</div>
+              )}
+              {job.status === "DELIVERED" && job.acceptanceDeadline && session.account && (
+                <div className="workspace-job-actions">
+                  {job.settlementSubmission
+                    ? <button className="workspace-primary-button" type="button" disabled={working} onClick={() => verifySettlement(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <RefreshCw size={15}/>} Verify settlement</button>
+                    : (session.account === job.agreement.buyerAccount || (session.account === job.agreement.providerOwnerAccount && Date.now() > Date.parse(job.acceptanceDeadline)))
+                      ? <button className="workspace-primary-button" type="button" disabled={working || !escrowConfigured} onClick={() => settleJob(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <Wallet size={15}/>} {Date.now() > Date.parse(job.acceptanceDeadline) ? "Trigger timeout release" : "Accept and release payment"}</button>
+                      : null}
+                </div>
+              )}
+              {job.status === "FUNDED" && session.account === job.agreement.buyerAccount && Date.now() > Date.parse(job.agreement.deliveryDeadline) && !job.deliverySubmission && (
+                <div className="workspace-job-actions">
+                  {job.refundSubmission
+                    ? <button className="workspace-primary-button" type="button" disabled={working} onClick={() => verifyRefund(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <RefreshCw size={15}/>} Verify refund</button>
+                    : <button className="workspace-primary-button" type="button" disabled={working || !escrowConfigured} onClick={() => refundJob(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <Wallet size={15}/>} Refund undelivered job</button>}
+                </div>
+              )}
+              {job.status === "FUNDED" && job.deliverySubmission && <small className="workspace-muted">A provider delivery transaction is pending finality. Reconcile it before attempting a refund.</small>}
               {!escrowConfigured && job.status === "CREATED" && <small className="workspace-muted">The escrow contract address and module schema must be configured before this job can be funded.</small>}
               <div className="workspace-job-events">{job.events.length ? job.events.map((item, index) => <span key={index}>{item.type} · {new Date(item.at).toLocaleString()}</span>) : <span>Agreement created · awaiting job-bound owner authorization and escrow funding</span>}</div>
             </article>
