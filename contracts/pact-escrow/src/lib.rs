@@ -49,6 +49,18 @@ pub struct Job {
     pub status: JobStatus,
 }
 
+fn acceptance_deadline_ms(job: &Job) -> u64 {
+    job.delivered_at_ms.saturating_add(job.acceptance_window_ms)
+}
+
+fn acceptance_window_expired(job: &Job, now_ms: u64) -> bool {
+    now_ms > acceptance_deadline_ms(job)
+}
+
+fn undelivered_refund_available(job: &Job, now_ms: u64) -> bool {
+    job.status == JobStatus::Funded && now_ms > job.delivery_deadline_ms
+}
+
 #[derive(Serial, DeserialWithState)]
 #[concordium(state_parameter = S)]
 pub struct State<S = StateApi> {
@@ -244,8 +256,7 @@ fn accept(
 
     ensure!(job.status == JobStatus::Delivered, ContractError::InvalidStatus);
     ensure!(ctx.sender().matches_account(&job.buyer), ContractError::NotBuyer);
-    let acceptance_deadline = job.delivered_at_ms.saturating_add(job.acceptance_window_ms);
-    ensure!(now <= acceptance_deadline, ContractError::AcceptanceWindowClosed);
+    ensure!(!acceptance_window_expired(&job, now), ContractError::AcceptanceWindowClosed);
 
     host.invoke_transfer(&job.provider, job.amount).map_err(|_| ContractError::TransferFailed)?;
     let mut settled = job;
@@ -280,8 +291,7 @@ fn auto_release(
     let now = ctx.metadata().slot_time().timestamp_millis();
 
     ensure!(job.status == JobStatus::Delivered, ContractError::InvalidStatus);
-    let acceptance_deadline = job.delivered_at_ms.saturating_add(job.acceptance_window_ms);
-    ensure!(now > acceptance_deadline, ContractError::AcceptanceWindowStillOpen);
+    ensure!(acceptance_window_expired(&job, now), ContractError::AcceptanceWindowStillOpen);
 
     host.invoke_transfer(&job.provider, job.amount).map_err(|_| ContractError::TransferFailed)?;
     let mut settled = job;
@@ -316,7 +326,7 @@ fn refund_undelivered(
 
     ensure!(job.status == JobStatus::Funded, ContractError::InvalidStatus);
     ensure!(ctx.sender().matches_account(&job.buyer), ContractError::NotBuyer);
-    ensure!(now > job.delivery_deadline_ms, ContractError::RefundNotAvailable);
+    ensure!(undelivered_refund_available(&job, now), ContractError::RefundNotAvailable);
 
     host.invoke_transfer(&job.buyer, job.amount).map_err(|_| ContractError::TransferFailed)?;
     let mut settled = job;
@@ -348,4 +358,50 @@ fn view(
 ) -> ReceiveResult<Option<Job>> {
     let params: ViewParams = ctx.parameter_cursor().get()?;
     Ok(host.state().jobs.get(&params.job_id).map(|job| *job))
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn delivered_job() -> Job {
+        Job {
+            buyer: AccountAddress([1u8; 32]),
+            provider: AccountAddress([2u8; 32]),
+            amount: Amount::from_micro_ccd(1_000_000),
+            terms_hash: [3u8; 32],
+            provider_agent_hash: [4u8; 32],
+            funding_deadline_ms: 1_000,
+            delivery_deadline_ms: 5_000,
+            acceptance_window_ms: 60_000,
+            delivered_at_ms: 5_000,
+            output_digest: [5u8; 32],
+            status: JobStatus::Delivered,
+        }
+    }
+
+    #[test]
+    fn acceptance_window_boundary_is_inclusive_for_buyer() {
+        let job = delivered_job();
+        let deadline = acceptance_deadline_ms(&job);
+
+        assert!(!acceptance_window_expired(&job, deadline));
+        assert!(acceptance_window_expired(&job, deadline + 1));
+    }
+
+    #[test]
+    fn undelivered_refund_is_unavailable_at_deadline_and_available_after() {
+        let mut job = delivered_job();
+        job.status = JobStatus::Funded;
+
+        assert!(!undelivered_refund_available(&job, job.delivery_deadline_ms));
+        assert!(undelivered_refund_available(&job, job.delivery_deadline_ms + 1));
+    }
+
+    #[test]
+    fn delivered_jobs_cannot_use_undelivered_refund_path() {
+        let job = delivered_job();
+        assert!(!undelivered_refund_available(&job, job.delivery_deadline_ms + 1));
+    }
 }
