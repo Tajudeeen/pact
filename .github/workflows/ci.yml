@@ -40,3 +40,21 @@ jobs:
       - name: Bundle facilitator Worker with Wrangler
         working-directory: cloudflare/facilitator-worker
         run: npm run build
+
+  escrow-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: contracts/pact-escrow
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - name: Install cargo-concordium
+        run: cargo install --locked cargo-concordium
+      - name: Run native contract tests
+        run: cargo test --locked
+      - name: Build Concordium Wasm module
+        run: cargo concordium build --out ./concordium-out/pact_escrow.wasm.v1
