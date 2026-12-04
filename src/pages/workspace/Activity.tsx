@@ -294,6 +294,7 @@ export function ActivityPage() {
               <div className="workspace-job-card-head"><div><span className="workspace-eyebrow">{job.status}</span><h3>{job.agreement.serviceDescription}</h3></div><span className="workspace-readonly-pill">{formatAmount(job.agreement.amountAtomic)}</span></div>
               <div className="workspace-job-meta"><span>job {short(job.agreement.jobId)}</span><span>provider {short(job.agreement.providerAgentId)}</span><span>delivery by {new Date(job.agreement.deliveryDeadline).toLocaleString()}</span></div>
               <div className="workspace-job-hash"><small>TERMS HASH</small><code>{job.agreement.termsHash}</code></div>
+              <div className={job.ownerAuthorization ? "workspace-payment-state is-enabled" : "workspace-payment-state is-disabled"}><i/>{job.ownerAuthorization ? "Provider owner authorization verified" : "Awaiting provider owner authorization"}</div>
               <div className="workspace-job-events">{job.events.length ? job.events.map((item, index) => <span key={index}>{item.type} · {new Date(item.at).toLocaleString()}</span>) : <span>Agreement created · awaiting job-bound owner authorization and escrow funding</span>}</div>
             </article>
           ))}</div>}
