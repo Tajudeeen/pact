@@ -6,6 +6,10 @@ interface __BaseEnv_Env {
 	PACT_TESTNET_OWNER: string;
 	CONCORDIUM_AGENT_REGISTRY_INDEX: string;
 	CONCORDIUM_AGENT_REGISTRY_SUBINDEX: string;
+	PACT_CONCORDIUM_WALLET_PROXY_URL: string;
+	PACT_ESCROW_CONTRACT_INDEX: string;
+	PACT_ESCROW_CONTRACT_SUBINDEX: string;
+	PACT_ESCROW_SCHEMA_BASE64: string;
 	PACT_LANE: DurableObjectNamespace<import("./worker").PactLane>;
 	PACT_MARKETS: DurableObjectNamespace<import("./worker").PactMarketFeed>;
 }
@@ -20,6 +24,10 @@ declare namespace Cloudflare {
 		PACT_TESTNET_OWNER: string;
 	CONCORDIUM_AGENT_REGISTRY_INDEX: string;
 	CONCORDIUM_AGENT_REGISTRY_SUBINDEX: string;
+		PACT_CONCORDIUM_WALLET_PROXY_URL: string;
+		PACT_ESCROW_CONTRACT_INDEX: string;
+		PACT_ESCROW_CONTRACT_SUBINDEX: string;
+		PACT_ESCROW_SCHEMA_BASE64: string;
 		PACT_LANE: DurableObjectNamespace<import("./worker").PactLane>;
 		PACT_MARKETS: DurableObjectNamespace<import("./worker").PactMarketFeed>;
 	}
@@ -30,7 +38,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "PACT_ORIGIN" | "PACT_TESTNET_TRADING" | "PACT_TESTNET_OWNER" | "CONCORDIUM_AGENT_REGISTRY_INDEX" | "CONCORDIUM_AGENT_REGISTRY_SUBINDEX">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "PACT_ORIGIN" | "PACT_TESTNET_TRADING" | "PACT_TESTNET_OWNER" | "CONCORDIUM_AGENT_REGISTRY_INDEX" | "CONCORDIUM_AGENT_REGISTRY_SUBINDEX" | "PACT_CONCORDIUM_WALLET_PROXY_URL" | "PACT_ESCROW_CONTRACT_INDEX" | "PACT_ESCROW_CONTRACT_SUBINDEX" | "PACT_ESCROW_SCHEMA_BASE64">> {}
 }
 declare module "*.txt" {
 	const value: string;
