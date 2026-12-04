@@ -1036,8 +1036,11 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
 
   app.get("/api/evidence/:jobId", async (c) => {
     const record = repository.get(c.req.param("jobId"));
-    if (!record || !record.fundingEvidence || !record.deliveryReceipt || !record.deliveryEvidence)
-      return c.json({ code: "EVIDENCE_NOT_FOUND", message: "No completed Pact delivery evidence exists for this job." }, 404);
+    if (
+      !record ||
+      !record.fundingEvidence ||
+      (!(record.deliveryReceipt && record.deliveryEvidence) && !record.refundEvidence)
+    ) return c.json({ code: "EVIDENCE_NOT_FOUND", message: "No completed Pact settlement or refund evidence exists for this job." }, 404);
     c.header("Cache-Control", "public, max-age=60");
     c.header("X-Robots-Tag", "noindex, nofollow");
     return c.json({
@@ -1060,8 +1063,8 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       },
       contract: record.fundingEvidence.contract,
       funding: record.fundingEvidence,
-      deliveryReceipt: record.deliveryReceipt,
-      delivery: record.deliveryEvidence,
+      deliveryReceipt: record.deliveryReceipt ?? null,
+      delivery: record.deliveryEvidence ?? null,
       settlement: record.settlementEvidence ?? null,
       refund: record.refundEvidence ?? null,
     });
