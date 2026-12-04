@@ -1,0 +1,81 @@
+# Pact escrow testnet deployment
+
+This runbook deploys the reviewed Pact escrow module to Concordium testnet. It does not deploy automatically. A human must review the artifact, choose the funded testnet account, and approve the deployment and initialization transactions in their wallet.
+
+## Preconditions
+
+- The `escrow-contract` workflow passes on the exact commit being deployed.
+- The `Pact quality` workflow passes on the same commit.
+- The contract module artifact is downloaded from that successful GitHub Actions run, not rebuilt from an unreviewed local checkout.
+- Concordium Wallet for Web is set to testnet and the deploying account has enough testnet CCD for module storage, initialization, and later test transactions.
+- The module artifact is `pact_escrow.wasm.v1` and includes the contract schema.
+- The deploying account is a dedicated testnet account. Never paste a seed phrase, private key, or exported wallet key into chat, source code, CI variables, or this repository.
+
+## 1. Download and verify the artifact
+
+Open the successful `escrow-contract` run for the commit being released. Download the `pact-escrow-wasm` artifact and extract it.
+
+Confirm the filename is:
+
+```text
+pact_escrow.wasm.v1
+```
+
+Keep the Actions run URL, source commit SHA, and downloaded artifact together in the deployment record. Do not rename or replace the artifact after recording its source.
+
+## 2. Deploy the module
+
+Install and configure `concordium-client` for testnet using the official Concordium developer setup guide. Then run:
+
+```powershell
+concordium-client module deploy .\pact_escrow.wasm.v1 --sender <TESTNET_ACCOUNT_NAME> --name pact-escrow-v1 --grpc-ip grpc.testnet.concordium.com --grpc-port 20000 --secure
+```
+
+Review the transaction fee and approve the transaction with the testnet wallet configured in `concordium-client`.
+
+Record the returned module reference. Module deployment only publishes the code. It does not create a contract instance or escrow state.
+
+## 3. Initialize the contract instance
+
+The contract initializer takes no parameters and must not receive CCD. Run:
+
+```powershell
+concordium-client contract init <MODULE_REFERENCE> --sender <TESTNET_ACCOUNT_NAME> --contract pact_escrow --energy 30000 --name pact-escrow-testnet --grpc-ip grpc.testnet.concordium.com --grpc-port 20000 --secure
+```
+
+Record the returned contract address as `index,subindex`. Initialization creates a new empty escrow instance. It does not fund a job.
+
+## 4. Verify the deployment
+
+Before wiring the address into the application:
+
+- Confirm the module reference and contract address on Concordium testnet explorer.
+- Confirm the deployed contract name is `pact_escrow`.
+- Confirm the module version is V1 and the deployed module matches the artifact from the recorded Actions run.
+- Read the contract's `view` entrypoint for a non-existent job and confirm it returns no job.
+- Record the network, source commit SHA, Actions run URL, artifact checksum, module reference, contract address, deployer account, and deployment transaction references.
+
+Do not add the contract address to production configuration until these checks are complete.
+
+## 5. Funding is a separate release gate
+
+The first real job funding transaction must be built from the canonical job agreement and the deployed contract schema. The transaction must:
+
+- Call `pact_escrow.fund`.
+- Use the exact 32-byte job ID, terms hash, and provider-agent commitment.
+- Use the provider payout account resolved from the current trusted CIS-8004 registry record.
+- Set the committed amount in microCCD and attach exactly the same native CCD amount.
+- Use funding and delivery deadlines in milliseconds and an acceptance window between 60 seconds and 7 days.
+- Be signed by the buyer account that owns the agreement.
+
+Do not fund a job until the browser transaction builder serializes the exact contract parameter, validates the current registry binding again, displays the full amount and recipient, and the resulting finalized transaction is independently checked against the contract state and `Funded` event.
+
+## Current release boundary
+
+This runbook covers module deployment and empty-instance initialization only. Pact does not yet claim a production-ready browser-to-chain funding, delivery, acceptance, timeout-release, refund, or portable receipt flow. A successful deployment alone is not evidence that those flows work.
+
+## Official references
+
+- [Concordium module deployment](https://docs.concordium.com/en/mainnet/docs/smart-contracts/guides/deploy-module.html)
+- [Concordium contract initialization](https://docs.concordium.com/en/mainnet/how-to/smart-contracts/initialize-contract.html)
+- [Concordium smart contract lifecycle](https://docs.concordium.com/en/mainnet/learn/smart-contracts/contract-lifecycle.html)
