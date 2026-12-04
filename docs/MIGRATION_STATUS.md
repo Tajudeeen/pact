@@ -15,13 +15,16 @@ Pact Access and the earlier Somnia/dreamDEX trading product are historical imple
 - [x] Pure job lifecycle state machine and unit tests.
 - [x] SQL job repository with atomic persistence and expected-state checks.
 - [x] Authenticated job API with buyer/provider-scoped reads.
+- [x] Concordium browser-wallet login and buyer job-agreement workspace.
+- [x] Provider inbox and one-time owner authorization bound to exact job terms.
+- [x] Server-side signature verification against fresh Concordium account credentials, registry re-check, and replay protection.
 - [x] First-pass native-CCD Rust escrow contract.
 - [x] Dedicated escrow workflow for native contract tests and Wasm build.
 - [ ] Confirm PR #20 Concordium entrypoint integration tests and Wasm build pass.
 
 ## Remaining release work
 
-- [ ] Bind fresh owner authorization to the exact job ID and terms hash before funding.
+- [ ] Reconcile job funding and settlement only from verified contract events and finalized transactions.
 - [ ] Reconcile the job API lifecycle only from verified contract events and finalized transactions.
 - [ ] Deploy the escrow contract to Concordium testnet and publish its address/module reference.
 - [ ] Demonstrate exact funding, provider delivery, buyer acceptance, acceptance-timeout release, and undelivered refund.
