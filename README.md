@@ -56,7 +56,7 @@ The repository is being redirected from Pact Access to agent work trust and sett
 - Tests and operational documentation for the previous proof-gated resource flow.
 
 **Still required for the new product**
-- A job/offer data model and lifecycle.
+- A tested job-agreement domain and SQLite lifecycle repository now exist. Authenticated job APIs, D1 persistence, and job-bound owner authorization are still required.
 - A Concordium escrow contract with safe funding, acceptance, refund, timeout, and dispute transitions.
 - A real end-to-end x402-to-escrow funding and settlement path.
 - A verifiable work-receipt format and portable evidence query.
@@ -97,7 +97,7 @@ pnpm test
 pnpm build
 ```
 
-The current test suite includes legacy Pact Access behavior. Preserve those tests while extracting reusable identity components. Add new contract and job-lifecycle tests before presenting the new flow as complete.
+The test suite includes legacy Pact Access behavior plus new job-domain and SQLite-repository tests. Preserve the legacy tests while extracting reusable identity components. Run CI and add contract-level tests before presenting the new flow as complete.
 
 ## Documentation
 
