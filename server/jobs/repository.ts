@@ -19,9 +19,9 @@ export class JobRepositoryConflict extends Error {
  * SQLite persistence for the job domain. Every state transition is performed
  * inside BEGIN IMMEDIATE and guarded by the expected current status.
  *
- * This repository stores proposed transaction references. It does not verify
- * Concordium transactions. Production callers must only advance funding or
- * settlement after independent contract-state reconciliation.
+ * Every chain-backed transition requires finalized transaction evidence from
+ * the server-side Concordium verifier. This repository validates the evidence
+ * shape and expected entrypoint; it is not itself a chain or signature verifier.
  */
 export class SqlJobRepository {
   constructor(private readonly store: RecordStore) {
