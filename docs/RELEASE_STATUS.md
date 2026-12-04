@@ -24,12 +24,18 @@ CI evidence:
 - Escrow contract: https://github.com/Tajudeeen/pact/actions/runs/47311925198
 - PR #22: https://github.com/Tajudeeen/pact/pull/22
 
+- Buyer funding parameters are prepared from the immutable agreement and a fresh CIS-8004 owner/payout-wallet resolution.
+- Browser wallet submission is guarded by a selected-chain genesis-hash check against Concordium testnet.
+- Backend funding confirmation verifies the finalized transaction sender, target contract, entrypoint, attached amount, and exact `Funded` event before changing the job projection.
+- Repository transitions reject state changes without verified transaction and event evidence.
+- The escrow workflow now extracts the module schema alongside the Wasm artifact for wallet calls.
+
 ## Not yet verified
 
-- No published Concordium testnet escrow module reference or contract address.
-- No real browser-submitted funding transaction.
-- No verified chain-event/state reconciliation for Pact job records.
+- No published Concordium testnet escrow module reference or contract address. Funding remains disabled until these values and the matching module schema are configured.
+- No real browser-submitted funding transaction or finalized funding event against the deployed Pact contract.
 - No live delivery, buyer acceptance, timeout release, or refund transaction demonstrated on testnet.
+- No durable background reconciliation for transactions that finalize after a browser session ends.
 - No provider-signed portable delivery receipt for the current TrustBond job flow.
 - No independent receipt-verification endpoint for TrustBond jobs.
 - No complete browser-to-chain job demonstrated with a real testnet account and active CIS-8004 provider.
