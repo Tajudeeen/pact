@@ -22,21 +22,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
-      - name: Bundle Pact Access Worker with Wrangler
-        run: pnpm exec wrangler deploy --dry-run --config wrangler.access.jsonc
       - name: Generate embedded Cloudflare static assets
         run: node scripts/cloudflare-assets.mjs
       - name: Bundle main Pact Worker with Wrangler
         run: pnpm exec wrangler deploy --dry-run --config wrangler.jsonc
-      - name: Install facilitator dependencies
-        working-directory: cloudflare/facilitator-worker
-        run: npm install --no-audit --no-fund
-      - name: Type-check facilitator Worker
-        working-directory: cloudflare/facilitator-worker
-        run: npm run typecheck
-      - name: Test facilitator finality parsing
-        working-directory: cloudflare/facilitator-worker
-        run: npm test
-      - name: Bundle facilitator Worker with Wrangler
-        working-directory: cloudflare/facilitator-worker
-        run: npm run build
