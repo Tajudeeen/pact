@@ -45,11 +45,6 @@ function safeLimit(raw: string | undefined): number {
   return Number.isInteger(parsed) ? Math.max(1, Math.min(100, parsed)) : 50;
 }
 
-function visibleTo(record: JobRecord, account: string): boolean {
-  return record.agreement.buyerAccount === account ||
-    record.agreement.providerOwnerAccount === account;
-}
-
 /**
  * Job HTTP API. Authentication and CIS-8004 resolution are injected adapters.
  * The router never accepts buyer identity, provider owner, or payout wallet
