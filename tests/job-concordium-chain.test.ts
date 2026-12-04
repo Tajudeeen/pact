@@ -31,7 +31,8 @@ function fundedEvent(input: FundedEventExpectation) {
   const buyer = Buffer.from(decodeAccount(input.buyerAccount)).toString("hex");
   const provider = Buffer.from(decodeAccount(input.providerAccount)).toString("hex");
   const owner = Buffer.from(decodeAccount(input.providerOwnerAccount)).toString("hex");
-  const amount = BigInt(input.amountMicroCcd).toString(16).padStart(16, "0");
+  const amountBigEndian = BigInt(input.amountMicroCcd).toString(16).padStart(16, "0");
+  const amount = amountBigEndian.match(/.{2}/g)!.reverse().join("");
   return `00${jobHash}${termsHash}${buyer}${provider}${owner}${amount}`;
 }
 
