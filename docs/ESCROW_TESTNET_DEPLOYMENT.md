@@ -78,7 +78,7 @@ Configure these non-secret Worker variables for the deployed environment:
 - `PACT_ESCROW_SCHEMA_BASE64`: the complete contents of `pact_escrow.schema.base64`.
 - `PACT_CONCORDIUM_WALLET_PROXY_URL`: keep this on `https://wallet-proxy.testnet.concordium.com` for v1.
 
-Redeploy the Worker after setting the values. The application checks the browser wallet's selected genesis hash against the configured testnet proxy before enabling funding. The funding API rechecks the provider's active CIS-8004 owner and payout wallet, then verifies the finalized transaction and exact `Funded` event before changing the job status.
+Redeploy the Worker after setting the values. The application checks the browser wallet's selected genesis hash against the configured testnet proxy before enabling contract calls. Before funding, the API rechecks the active CIS-8004 owner and payout wallet, then verifies the finalized transaction, exact `Funded` event, and finalized block time. Delivery requires a provider-owner-signed receipt and a matching finalized `Delivered` event. Acceptance, timeout release, and undelivered refund each require the exact finalized contract event and finalized block time before the job projection changes.
 
 Do not enable funding if the module reference, contract address, schema artifact, and source commit do not all match.
 
@@ -93,11 +93,11 @@ The first real job funding transaction must be built from the canonical job agre
 - Use funding and delivery deadlines in milliseconds and an acceptance window between 60 seconds and 7 days.
 - Be signed by the buyer account that owns the agreement.
 
-Do not fund a job until the buyer UI displays the exact CCD amount and provider payout account, the browser wallet is on Concordium testnet, the backend has revalidated the provider owner and payout wallet, and the resulting finalized transaction is independently checked against the contract state and `Funded` event.
+Do not fund a job until the buyer UI displays the exact CCD amount and provider payout account, the browser wallet is on Concordium testnet, the backend has revalidated the provider owner and payout wallet, and the resulting finalized transaction is checked against the deployed contract and `Funded` event. After delivery, the provider owner signs the deliverable URL and SHA-256 digest. The backend verifies that signature, the contract delivery event, and the finalized block time before marking the job delivered.
 
 ## Current release boundary
 
-This runbook covers module deployment, empty-instance initialization, and configuration of the buyer funding path. The funding source code is implemented, but no live funding is claimed until the deployed address and matching schema are configured and a real testnet funding transaction is verified. Provider delivery, buyer acceptance, timeout release, undelivered refund, durable reconciliation, and portable receipts remain separate release gates. A successful deployment alone is not evidence that those flows work.
+This runbook covers module deployment, empty-instance initialization, and configuration of the full v1 contract lifecycle. Source code now implements buyer funding, provider-owner-signed delivery receipts, provider delivery, buyer acceptance, acceptance-timeout release, undelivered refund, finalized-event reconciliation, public evidence lookup, and an independent evidence-verification CLI. No live escrow capability is claimed until the deployed address and matching schema are configured and real testnet transactions prove every path. Durable background reconciliation for missed or delayed transaction notifications remains a separate release gate. A successful deployment alone is not evidence that those flows work.
 
 ## Official references
 
