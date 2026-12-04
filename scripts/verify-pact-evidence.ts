@@ -52,13 +52,13 @@ type Evidence = {
         keys: Array<{ index: number; publicKey: string }>;
       }>;
     };
-  };
+  } | null;
   delivery: {
     transactionHash: string;
     blockHash: string;
     eventHex: string;
     receiveName: string;
-  };
+  } | null;
   settlement?: {
     transactionHash: string;
     blockHash: string;
@@ -123,49 +123,53 @@ async function main() {
   assert(evidence.schema === "pact-trustbond-evidence/v1", "Unsupported Pact evidence schema.");
   const { agreement, deliveryReceipt, contract } = evidence;
   assert(agreement.network === "concordium-testnet" && agreement.asset === "CCD", "Evidence is not for the Pact Concordium testnet CCD release.");
-  assert(deliveryReceipt.providerOwnerAccount === agreement.providerOwnerAccount, "Receipt signer does not match the agreement's provider owner.");
+  assert(Boolean(deliveryReceipt) === Boolean(evidence.delivery), "Delivery receipt and delivery chain evidence must either both exist or both be absent.");
+  assert(!(evidence.refund && deliveryReceipt), "A refunded job cannot also contain a completed delivery receipt.");
 
-  const message = JSON.parse(deliveryReceipt.message) as Record<string, unknown>;
-  assert(message.domain === "pact-trustbond-delivery-receipt" && message.version === 1, "Unsupported delivery receipt domain or version.");
-  assert(message.network === agreement.network, "Receipt network does not match the agreement.");
-  assert(message.jobId === agreement.jobId && message.jobIdHash === sha256Hex(agreement.jobId), "Receipt job identifier commitment is invalid.");
-  assert(message.termsHash === agreement.termsHash, "Receipt terms hash does not match the agreement.");
-  assert(message.buyerAccount === agreement.buyerAccount, "Receipt buyer does not match the agreement.");
-  assert(message.providerAgentId === agreement.providerAgentId, "Receipt provider agent does not match the agreement.");
-  assert(message.providerAgentHash === sha256Hex(agreement.providerAgentId), "Receipt provider-agent commitment is invalid.");
-  assert(message.providerOwnerAccount === agreement.providerOwnerAccount, "Receipt provider owner does not match the agreement.");
-  assert(message.providerWallet === agreement.providerWallet, "Receipt payout wallet does not match the agreement.");
-  assert(message.amountMicroCcd === agreement.amountAtomic, "Receipt amount does not match the agreement.");
-  assert(message.fundingTransactionHash === evidence.funding.transactionHash, "Receipt is not bound to the recorded funding transaction.");
-  assert(message.outputDigest === deliveryReceipt.outputDigest, "Receipt digest does not match the evidence bundle.");
-  assert(message.outputUri === deliveryReceipt.outputUri, "Receipt URL does not match the evidence bundle.");
-  assert(message.deliveryDeadline === agreement.deliveryDeadline, "Receipt delivery deadline does not match the agreement.");
+  if (deliveryReceipt) {
+    assert(deliveryReceipt.providerOwnerAccount === agreement.providerOwnerAccount, "Receipt signer does not match the agreement's provider owner.");
+    const message = JSON.parse(deliveryReceipt.message) as Record<string, unknown>;
+    assert(message.domain === "pact-trustbond-delivery-receipt" && message.version === 1, "Unsupported delivery receipt domain or version.");
+    assert(message.network === agreement.network, "Receipt network does not match the agreement.");
+    assert(message.jobId === agreement.jobId && message.jobIdHash === sha256Hex(agreement.jobId), "Receipt job identifier commitment is invalid.");
+    assert(message.termsHash === agreement.termsHash, "Receipt terms hash does not match the agreement.");
+    assert(message.buyerAccount === agreement.buyerAccount, "Receipt buyer does not match the agreement.");
+    assert(message.providerAgentId === agreement.providerAgentId, "Receipt provider agent does not match the agreement.");
+    assert(message.providerAgentHash === sha256Hex(agreement.providerAgentId), "Receipt provider-agent commitment is invalid.");
+    assert(message.providerOwnerAccount === agreement.providerOwnerAccount, "Receipt provider owner does not match the agreement.");
+    assert(message.providerWallet === agreement.providerWallet, "Receipt payout wallet does not match the agreement.");
+    assert(message.amountMicroCcd === agreement.amountAtomic, "Receipt amount does not match the agreement.");
+    assert(message.fundingTransactionHash === evidence.funding.transactionHash, "Receipt is not bound to the recorded funding transaction.");
+    assert(message.outputDigest === deliveryReceipt.outputDigest, "Receipt digest does not match the evidence bundle.");
+    assert(message.outputUri === deliveryReceipt.outputUri, "Receipt URL does not match the evidence bundle.");
+    assert(message.deliveryDeadline === agreement.deliveryDeadline, "Receipt delivery deadline does not match the agreement.");
 
-  const snapshot = deliveryReceipt.accountInfoSnapshot;
-  assert(snapshot.accountAddress && /^[0-9a-f]{64}$/i.test(snapshot.accountAddress), "Receipt credential snapshot has an invalid account address.");
-  const accountAddress = await decodeAccountAddress(agreement.providerOwnerAccount);
-  assert(Buffer.from(accountAddress).toString("hex") === snapshot.accountAddress.toLowerCase(), "Credential snapshot belongs to a different Concordium account.");
-  const accountInfo = {
-    accountAddress,
-    accountThreshold: snapshot.accountThreshold,
-    credentials: new Map(snapshot.credentials.map((credential) => [
-      credential.index,
-      {
-        threshold: credential.threshold,
-        keys: new Map(credential.keys.map((key) => [
-          key.index,
-          Uint8Array.from(Buffer.from(key.publicKey, "hex")),
-        ])),
-      },
-    ])),
-  };
-  const signatureValid = await verifyConcordiumMessageSignature(
-    deliveryReceipt.message,
-    agreement.providerOwnerAccount,
-    deliveryReceipt.signature,
-    accountInfo,
-  );
-  assert(signatureValid, "Provider-owner Concordium signature is invalid.");
+    const snapshot = deliveryReceipt.accountInfoSnapshot;
+    assert(snapshot.accountAddress && /^[0-9a-f]{64}$/i.test(snapshot.accountAddress), "Receipt credential snapshot has an invalid account address.");
+    const accountAddress = await decodeAccountAddress(agreement.providerOwnerAccount);
+    assert(Buffer.from(accountAddress).toString("hex") === snapshot.accountAddress.toLowerCase(), "Credential snapshot belongs to a different Concordium account.");
+    const accountInfo = {
+      accountAddress,
+      accountThreshold: snapshot.accountThreshold,
+      credentials: new Map(snapshot.credentials.map((credential) => [
+        credential.index,
+        {
+          threshold: credential.threshold,
+          keys: new Map(credential.keys.map((key) => [
+            key.index,
+            Uint8Array.from(Buffer.from(key.publicKey, "hex")),
+          ])),
+        },
+      ])),
+    };
+    const signatureValid = await verifyConcordiumMessageSignature(
+      deliveryReceipt.message,
+      agreement.providerOwnerAccount,
+      deliveryReceipt.signature,
+      accountInfo,
+    );
+    assert(signatureValid, "Provider-owner Concordium signature is invalid.");
+  }
 
   const proxy = new ConcordiumWalletProxy(
     process.env.PACT_CONCORDIUM_WALLET_PROXY_URL ?? "https://wallet-proxy.testnet.concordium.com",
@@ -185,23 +189,28 @@ async function main() {
   compareEvidence("Funding", funding, evidence.funding);
   await proxy.blockInfo(funding.blockHash);
 
-  const deliveryStatus = await proxy.submissionStatus(evidence.delivery.transactionHash);
-  assert(deliveryStatus.sender, "Delivery transaction has no sender.");
-  const delivery = verifyDeliveredSubmission(deliveryStatus, {
-    jobId: agreement.jobId,
-    outputDigest: deliveryReceipt.outputDigest,
-    providerAccount: agreement.providerWallet,
-    providerOwnerAccount: agreement.providerOwnerAccount,
-    senderAccount: deliveryStatus.sender,
-    deliveryDeadlineMs: Date.parse(agreement.deliveryDeadline),
-    contract,
-  });
-  compareEvidence("Delivery", delivery, evidence.delivery);
-  const deliveryBlock = await proxy.blockInfo(delivery.blockHash);
-  assert(Date.parse(deliveryBlock.blockSlotTime) === delivery.chainTimestampMs, "Delivery event timestamp does not match its finalized block time.");
+  let deliverySummary: string | null = null;
+  if (deliveryReceipt && evidence.delivery) {
+    const deliveryStatus = await proxy.submissionStatus(evidence.delivery.transactionHash);
+    assert(deliveryStatus.sender, "Delivery transaction has no sender.");
+    const delivery = verifyDeliveredSubmission(deliveryStatus, {
+      jobId: agreement.jobId,
+      outputDigest: deliveryReceipt.outputDigest,
+      providerAccount: agreement.providerWallet,
+      providerOwnerAccount: agreement.providerOwnerAccount,
+      senderAccount: deliveryStatus.sender,
+      deliveryDeadlineMs: Date.parse(agreement.deliveryDeadline),
+      contract,
+    });
+    compareEvidence("Delivery", delivery, evidence.delivery);
+    const deliveryBlock = await proxy.blockInfo(delivery.blockHash);
+    assert(Date.parse(deliveryBlock.blockSlotTime) === delivery.chainTimestampMs, "Delivery event timestamp does not match its finalized block time.");
+    deliverySummary = "finalized and verified";
+  }
 
   let settlementSummary: string | null = null;
   if (evidence.settlement) {
+    assert(Boolean(deliveryReceipt && evidence.delivery), "A provider payout requires verified delivery evidence.");
     const automatic = evidence.settlement.receiveName === "pact_escrow.auto_release";
     assert(automatic || evidence.settlement.receiveName === "pact_escrow.accept", "Unknown settlement entrypoint.");
     const settlementStatus = await proxy.submissionStatus(evidence.settlement.transactionHash);
@@ -235,15 +244,17 @@ async function main() {
   }
 
   let deliverable: { bytes: number; sha256: string } | undefined;
-  if (process.argv.includes("--check-deliverable"))
+  if (process.argv.includes("--check-deliverable")) {
+    assert(deliveryReceipt, "This evidence bundle has no deliverable to download.");
     deliverable = await verifyDeliverable(deliveryReceipt.outputUri, deliveryReceipt.outputDigest);
+  }
 
   process.stdout.write(JSON.stringify({
     valid: true,
     jobId: agreement.jobId,
-    providerOwnerSignature: "valid",
+    providerOwnerSignature: deliveryReceipt ? "valid" : "not applicable to an undelivered refund",
     funding: "finalized and verified",
-    delivery: "finalized and verified",
+    delivery: deliverySummary ?? "not applicable",
     settlement: settlementSummary,
     refund: evidence.refund ? "finalized and verified" : null,
     deliverable: deliverable ?? "not downloaded, use --check-deliverable to hash the file",
