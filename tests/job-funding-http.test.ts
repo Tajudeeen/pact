@@ -7,9 +7,9 @@ import { createJobHttpRoutes } from "../server/jobs/http";
 import type { ResolvedCis8004Agent } from "../server/access/agent-registry-binding";
 import type { ConcordiumSubmissionStatus } from "../server/jobs/concordium-chain";
 
-const buyer = "3kBx2h5Y2veb4hZgAJWPrr8RyQESKm5TjzF3ti1QQ4VSYLwK1G";
-const owner = "3FCRLpYrYdBNkbaBkrK2kmcnrdNqa4wSDYWGAWGZvG6Xi9eWtp";
-const wallet = "4FCRLpYrYdBNkbaBkrK2kmcnrdNqa4wSDYWGAWGZvG6Xi9eWtp";
+const buyer = "2xBpaHottqhwFZURMZW4uZduQvpxNDSy46iXMYs9kceNGaPpZX";
+const owner = "2zQ3HVh7Ef6wQTJzEG1dqNwquVNUg5Js8EkvNrhwEevjL3kQoh";
+const wallet = "2xdTv8awN1BjgYEw8W1BVXVtiEwG2b29U8KoZQqJrDuEqddseE";
 const agentId = wallet;
 const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const txHash = "aa".repeat(32);
