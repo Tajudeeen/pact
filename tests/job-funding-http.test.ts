@@ -104,7 +104,14 @@ describe("TrustBond escrow funding API", () => {
       principal: { resolve: async () => ({ account: buyer }) },
       registry: { resolve: async () => resolved },
       escrow: { contract: { index: "100", subindex: "0" }, schemaBase64: "c2NoZW1h" },
-      chain: { submissionStatus: async () => status },
+      chain: {
+        submissionStatus: async () => status,
+        blockInfo: async (blockHash) => ({
+          blockHash,
+          blockSlotTime: "2026-12-04T12:30:00.000Z",
+          finalized: true,
+        }),
+      },
       now: () => new Date("2026-12-04T12:00:00.000Z"),
     });
 
@@ -172,7 +179,14 @@ describe("TrustBond escrow funding API", () => {
       principal: { resolve: async () => ({ account: buyer }) },
       registry: { resolve: async () => resolved },
       escrow: { contract: { index: "100", subindex: "0" }, schemaBase64: "c2NoZW1h" },
-      chain: { submissionStatus: async () => ({ status: "absent" }) },
+      chain: {
+        submissionStatus: async () => ({ status: "absent" }),
+        blockInfo: async (blockHash) => ({
+          blockHash,
+          blockSlotTime: "2026-12-04T12:30:00.000Z",
+          finalized: true,
+        }),
+      },
       now: () => new Date(nowMs),
     });
     try {
