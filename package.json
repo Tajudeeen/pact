@@ -8,7 +8,7 @@
   },
   "packageManager": "pnpm@11.25.0",
   "scripts": {
-    "dev": "node --import tsx --watch --env-file-if-exists=.env server/index.ts",
+    "dev": "pnpm build && node scripts/cloudflare-assets.mjs && wrangler dev --port 8788",
     "dev:web": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
     "start": "node --import tsx --env-file-if-exists=.env scripts/start.mjs",
@@ -18,7 +18,6 @@
     "verify:receipt": "node --import tsx --env-file-if-exists=.env scripts/verify-receipt.ts",
     "format": "prettier --write src server tests scripts docs evidence README.md SECURITY.md",
     "build:cloudflare": "pnpm build && node scripts/cloudflare-assets.mjs && wrangler deploy --dry-run --minify --outdir .data/cloudflare-build",
-    "dev:cloudflare": "wrangler dev --port 8788",
     "smoke:cloudflare": "node scripts/cloudflare-smoke.mjs",
     "types:cloudflare": "wrangler types cloudflare/env.d.ts --strict-vars=false --include-runtime=false",
     "check:cloudflare": "tsc --noEmit -p cloudflare/tsconfig.json",
