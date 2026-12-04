@@ -33,7 +33,10 @@ export interface JobHttpDependencies {
   now?: () => Date;
   createId?: () => string;
   escrow?: { contract: ConcordiumContractAddress; schemaBase64: string };
-  chain?: { submissionStatus(transactionHash: string): Promise<ConcordiumSubmissionStatus> };
+  chain?: {
+    submissionStatus(transactionHash: string): Promise<ConcordiumSubmissionStatus>;
+    genesisHash?(): Promise<string>;
+  };
 }
 
 const createJobBody = z.object({
@@ -136,15 +139,17 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     });
   }
 
-  app.get("/api/jobs/escrow/config", (c) => {
+  app.get("/api/jobs/escrow/config", async (c) => {
+    const genesisHash = await deps.chain?.genesisHash?.().catch(() => null) ?? null;
     c.header("Cache-Control", "no-store");
     return c.json({
       network: "concordium-testnet",
       asset: "CCD",
-      configured: Boolean(deps.escrow?.contract.index && deps.escrow?.schemaBase64),
+      configured: Boolean(deps.escrow?.contract.index && deps.escrow?.schemaBase64 && genesisHash),
       contract: deps.escrow?.contract.index
         ? deps.escrow.contract
         : null,
+      genesisHash,
     });
   });
 
