@@ -6,24 +6,36 @@ Last reviewed: 4 December 2026
 
 Pact is trust and conditional-settlement infrastructure for agent work. The first release is a single fixed-price job between one buyer and one provider agent on Concordium testnet, using native CCD escrow.
 
-## Current implementation
+## Implemented and verified in CI
 
-- Frontend: React workspace with Concordium browser-wallet login, buyer job creation/listing, provider job inbox, and job-bound owner signing.
-- Identity foundation: CIS-8004 registry lookup, Agent Card validation, current owner and registered `agentWallet` resolution, and server-side Concordium account-signature verification.
-- Job domain: immutable agreement hashing and deterministic lifecycle transitions.
-- Persistence: SQL job repository using the shared RecordStore abstraction.
-- API: authenticated job creation, buyer/provider-scoped reads, one-time job-bound provider-owner challenges, server-side signature verification, replay rejection, and persisted authorization evidence.
-- Escrow: first-pass Rust contract at `contracts/pact-escrow`.
-- Contract verification: the dedicated escrow workflow has previously failed because of a malformed Rust test helper. The corrected test source is now included in PR #22. Check the latest escrow-contract Actions run before treating it as verified.
+- React workspace with Concordium browser-wallet login, buyer job creation/listing, provider job inbox, and job-bound owner signing.
+- CIS-8004 registry lookup, Agent Card validation, current owner and registered `agentWallet` resolution.
+- Server-side Concordium account-signature verification against fresh account credentials.
+- Immutable job agreement hashing and deterministic job lifecycle domain logic.
+- SQL job repository using the shared RecordStore abstraction.
+- Authenticated job creation and buyer/provider-scoped reads.
+- One-time provider-owner authorization challenges bound to exact job terms, server-side signature verification, registry re-check, replay rejection, and persisted authorization evidence.
+- Native-CCD escrow contract with `fund`, `deliver`, `accept`, `auto_release`, `refund_undelivered`, and `view` entrypoints.
+- Concordium entrypoint integration tests covering the principal successful and rejected settlement paths.
+- Pact quality workflow and escrow-contract workflow passed for the PR #22 source commit, merged into main.
+
+CI evidence:
+- Pact quality: https://github.com/Tajudeeen/pact/actions/runs/47311925021
+- Escrow contract: https://github.com/Tajudeeen/pact/actions/runs/47311925198
+- PR #22: https://github.com/Tajudeeen/pact/pull/22
 
 ## Not yet verified
 
-- Provider-owner authorization is implemented and tested at the API layer. It is not yet bound into a deployed contract call or rechecked by an on-chain contract.
-- The escrow contract has no published testnet deployment address.
-- No real testnet funding, delivery, acceptance, timeout release, or refund has been demonstrated.
-- x402 is not an escrow implementation. A direct x402 payout to a provider must not be described as conditional escrow.
-- Signed portable delivery receipts and an independent receipt-verification API remain outstanding.
-- No end-to-end browser-to-chain job has been demonstrated. The browser flow currently stops after agreement creation and provider-owner authorization.
+- No published Concordium testnet escrow module reference or contract address.
+- No real browser-submitted funding transaction.
+- No verified chain-event/state reconciliation for Pact job records.
+- No live delivery, buyer acceptance, timeout release, or refund transaction demonstrated on testnet.
+- No provider-signed portable delivery receipt for the current TrustBond job flow.
+- No independent receipt-verification endpoint for TrustBond jobs.
+- No complete browser-to-chain job demonstrated with a real testnet account and active CIS-8004 provider.
+- Production API and frontend routing still require a final deployment/configuration review.
+
+The Vercel bot reported that one PR deployment hit the free daily deployment limit. A separate preview deployment was marked ready. Treat the preview as a review environment, not proof of production release.
 
 ## Authority boundaries
 
@@ -38,6 +50,16 @@ Pact is trust and conditional-settlement infrastructure for agent work. The firs
 
 D1 or SQLite may index job metadata and audit events. Neither is authoritative for escrow balances or settlement.
 
+## Release sequence
+
+1. Deploy the reviewed Wasm artifact to testnet and verify the module reference and contract address.
+2. Implement browser contract calls using the deployed contract schema.
+3. Reconcile finalized chain transactions and contract events into the job projection.
+4. Implement provider-signed delivery receipts and independent verification.
+5. Complete the full buyer/provider browser journey against a live CIS-8004 registration.
+6. Verify production routing, environment configuration, and user-facing status claims.
+7. Record reproducible testnet evidence and prepare the demo.
+
 ## Release gate
 
-Do not call Pact end-to-end or production-ready until the Wasm build and contract integration tests pass, the contract is deployed, all terminal settlement paths are demonstrated on testnet, job-bound authorization is enforced, and a third party can verify the receipt and chain state independently.
+Do not call Pact end-to-end or production-ready until the contract is deployed, all terminal settlement paths are demonstrated on testnet, job-bound authorization is enforced before funding, chain reconciliation is independently checked, and a third party can verify the receipt and chain state.
