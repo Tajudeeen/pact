@@ -115,6 +115,22 @@ describe("Concordium escrow funding verification", () => {
     expect(() => verifyFundedSubmission(wrongEvent, expectation)).toThrow(/does not match/i);
   });
 
+  it("reads and validates the testnet genesis hash for wallet network matching", async () => {
+    const proxy = new ConcordiumWalletProxy(
+      "https://wallet-proxy.testnet.concordium.com",
+      async () => new Response(JSON.stringify({ genesis_block: "12".repeat(32) }), { status: 200 }),
+    );
+    await expect(proxy.genesisHash()).resolves.toBe("12".repeat(32));
+  });
+
+  it("rejects malformed genesis hash responses", async () => {
+    const proxy = new ConcordiumWalletProxy(
+      "https://wallet-proxy.testnet.concordium.com",
+      async () => new Response(JSON.stringify({ genesis_block: "wrong" }), { status: 200 }),
+    );
+    await expect(proxy.genesisHash()).rejects.toThrow(/invalid genesis hash/i);
+  });
+
   it("rejects malformed transaction hashes before querying a proxy", async () => {
     const proxy = new ConcordiumWalletProxy("https://wallet-proxy.testnet.concordium.com", viFetch);
     await expect(proxy.submissionStatus("bad-hash")).rejects.toThrow(/valid Concordium transaction hash/i);
