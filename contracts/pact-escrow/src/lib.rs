@@ -50,6 +50,10 @@ pub struct Job {
     pub status: JobStatus,
 }
 
+fn funding_amount_matches(attached: Amount, expected_micro_ccd: u64) -> bool {
+    expected_micro_ccd > 0 && attached.micro_ccd() == expected_micro_ccd
+}
+
 fn acceptance_deadline_ms(job: &Job) -> u64 {
     job.delivered_at_ms.saturating_add(job.acceptance_window_ms)
 }
@@ -161,7 +165,7 @@ fn fund(
     let now = ctx.metadata().slot_time().timestamp_millis();
 
     ensure!(
-        amount > Amount::zero() && amount.micro_ccd() == params.amount_micro_ccd,
+        funding_amount_matches(amount, params.amount_micro_ccd),
         ContractError::InvalidAmount
     );
     ensure!(params.job_id != [0u8; 32], ContractError::InvalidCommitment);
@@ -383,6 +387,14 @@ mod tests {
             output_digest: [5u8; 32],
             status: JobStatus::Delivered,
         }
+    }
+
+    #[test]
+    fn funding_requires_the_exact_committed_micro_ccd_amount() {
+        let exact = Amount::from_micro_ccd(1_000_000);
+        assert!(funding_amount_matches(exact, 1_000_000));
+        assert!(!funding_amount_matches(exact, 999_999));
+        assert!(!funding_amount_matches(Amount::zero(), 0));
     }
 
     #[test]
