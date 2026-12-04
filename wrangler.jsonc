@@ -33,7 +33,7 @@
         ],
       },
       "vars": {
-        "PACT_ORIGIN": "https://pact-testnet.tajudeenowoeteniyan.workers.dev",
+        "PACT_ORIGIN": "https://pact-access.vercel.app",
         "PACT_TESTNET_TRADING": "false",
         "PACT_TESTNET_OWNER": "",
         "CONCORDIUM_AGENT_REGISTRY_INDEX": "12802",
