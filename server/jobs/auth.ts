@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { decodeAccountAddress } from "../../cloudflare/access-api.js";
 import type { RecordStore } from "../records";
 import type { ConcordiumAccountInfoReader, ConcordiumMessageSignatureChecker } from "../access/account-signature-verifier";
 import type { JobPrincipal, JobPrincipalResolver } from "./http";
@@ -132,6 +133,9 @@ export class ConcordiumJobAuth implements JobPrincipalResolver {
       !info.credentials ||
       typeof info.credentials.entries !== "function"
     ) throw new JobAuthError("INVALID_ACCOUNT_INFO", "Concordium returned an unsupported account credential snapshot.");
+    const expectedAddress = await decodeAccountAddress(account);
+    if (Buffer.from(info.accountAddress).compare(Buffer.from(expectedAddress)) !== 0)
+      throw new JobAuthError("INVALID_ACCOUNT_INFO", "Concordium returned credentials for a different account.");
     const snapshot: ConcordiumAccountInfoSnapshot = {
       accountAddress: Buffer.from(info.accountAddress).toString("hex"),
       accountThreshold: info.accountThreshold!,
