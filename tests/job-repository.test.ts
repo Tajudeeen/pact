@@ -77,6 +77,28 @@ describe("SqlJobRepository", () => {
     expect(repository.get(agreement.jobId)?.fundingEvidence?.transactionHash).toBe(evidence.transactionHash);
   });
 
+  it("migrates legacy accepted and refundable states to chain-backed lifecycle states", () => {
+    store = new Store(":memory:");
+    const repository = new SqlJobRepository(store);
+    const acceptedAgreement = createJobAgreement({ ...input, jobId: "job_legacy_accepted" });
+    const refundableAgreement = createJobAgreement({ ...input, jobId: "job_legacy_refundable" });
+    repository.create(acceptedAgreement);
+    repository.create(refundableAgreement);
+
+    const accepted = { ...repository.get(acceptedAgreement.jobId)!, status: "ACCEPTED", acceptedAt: "2026-12-04T10:30:00.000Z" };
+    const refundable = { ...repository.get(refundableAgreement.jobId)!, status: "REFUNDABLE", refundableAt: "2026-12-05T10:00:01.000Z" };
+    store.db.prepare("UPDATE pact_jobs SET status='ACCEPTED', state_json=? WHERE job_id=?")
+      .run(JSON.stringify(accepted), acceptedAgreement.jobId);
+    store.db.prepare("UPDATE pact_jobs SET status='REFUNDABLE', state_json=? WHERE job_id=?")
+      .run(JSON.stringify(refundable), refundableAgreement.jobId);
+
+    const migrated = new SqlJobRepository(store);
+    expect(migrated.get(acceptedAgreement.jobId)?.status).toBe("DELIVERED");
+    expect(migrated.get(refundableAgreement.jobId)?.status).toBe("FUNDED");
+    expect((migrated.get(acceptedAgreement.jobId) as unknown as Record<string, unknown>).acceptedAt).toBeUndefined();
+    expect((migrated.get(refundableAgreement.jobId) as unknown as Record<string, unknown>).refundableAt).toBeUndefined();
+  });
+
   it("rolls back invalid transitions without changing stored state", () => {
     store = new Store(":memory:");
     const repository = new SqlJobRepository(store);
