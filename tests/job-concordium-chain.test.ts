@@ -39,9 +39,9 @@ function fundedEvent(input: FundedEventExpectation) {
 const expectation: FundedEventExpectation = {
   jobId: "job_test_0001",
   termsHash: `0x${"ab".repeat(32)}`,
-  buyerAccount: "3kBx2h5Y2veb4hZgAJWPrr8RyQESKm5TjzF3ti1QQ4VSYLwK1G",
-  providerAccount: "4FCRLpYrYdBNkbaBkrK2kmcnrdNqa4wSDYWGAWGZvG6Xi9eWtp",
-  providerOwnerAccount: "3FCRLpYrYdBNkbaBkrK2kmcnrdNqa4wSDYWGAWGZvG6Xi9eWtp",
+  buyerAccount: "2xBpaHottqhwFZURMZW4uZduQvpxNDSy46iXMYs9kceNGaPpZX",
+  providerAccount: "2xdTv8awN1BjgYEw8W1BVXVtiEwG2b29U8KoZQqJrDuEqddseE",
+  providerOwnerAccount: "2zQ3HVh7Ef6wQTJzEG1dqNwquVNUg5Js8EkvNrhwEevjL3kQoh",
   amountMicroCcd: "250000000",
   contract: { index: "100", subindex: "0" },
 };
