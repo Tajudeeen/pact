@@ -714,7 +714,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       return c.json({ code: "JOB_NOT_DELIVERABLE", message: "The job is not ready for delivery verification." }, 409);
     if (![record.agreement.providerOwnerAccount, record.agreement.providerWallet].includes(principal.account))
       return c.json({ code: "FORBIDDEN", message: "Only the verified provider owner or registered payout wallet can submit delivery." }, 403);
-    if (!deps.chain || !deps.escrow?.contract.index)
+    if (!deps.chain?.blockInfo || !deps.escrow?.contract.index)
       return c.json({ code: "CHAIN_VERIFICATION_UNAVAILABLE", message: "Concordium escrow verification is not configured." }, 503);
 
     const provider = await deps.registry.resolve({
@@ -778,6 +778,9 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       }, 422);
     }
 
+    const block = await deps.chain.blockInfo(verified.blockHash);
+    if (Date.parse(block.blockSlotTime) !== verified.chainTimestampMs)
+      return c.json({ code: "DELIVERY_BLOCK_TIME_MISMATCH", message: "The delivery event timestamp does not match the finalized Concordium block time." }, 422);
     const evidence: JobChainEvidence = {
       transactionHash: verified.transactionHash,
       blockHash: verified.blockHash,
@@ -786,7 +789,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       eventHex: verified.eventHex,
       verifiedAt: now().toISOString(),
     };
-    const deliveredAt = new Date(verified.chainTimestampMs!).toISOString();
+    const deliveredAt = new Date(block.blockSlotTime).toISOString();
     const delivered = repository.transition(jobId, "FUNDED", {
       type: "DELIVER",
       at: deliveredAt,
