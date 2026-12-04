@@ -79,6 +79,8 @@ export async function reconcilePendingJobSubmissions(
       if (record.status === "CREATED" && record.fundingSubmission) {
         const pending = record.fundingSubmission;
         const status = await chain.submissionStatus(pending.transactionHash);
+        if (status.status === "finalized" && status.transactionHash?.toLowerCase() !== pending.transactionHash.toLowerCase())
+          throw new Error("Concordium returned a finalized transaction hash different from the pending job reference.");
         if (isPending(status)) {
           result.deferred++;
           continue;
@@ -120,6 +122,8 @@ export async function reconcilePendingJobSubmissions(
           continue;
         }
         const status = await chain.submissionStatus(pending.transactionHash);
+        if (status.status === "finalized" && status.transactionHash?.toLowerCase() !== pending.transactionHash.toLowerCase())
+          throw new Error("Concordium returned a finalized transaction hash different from the pending job reference.");
         if (isPending(status)) {
           result.deferred++;
           continue;
@@ -157,6 +161,8 @@ export async function reconcilePendingJobSubmissions(
       if (record.status === "DELIVERED" && record.settlementSubmission) {
         const pending = record.settlementSubmission;
         const status = await chain.submissionStatus(pending.transactionHash);
+        if (status.status === "finalized" && status.transactionHash?.toLowerCase() !== pending.transactionHash.toLowerCase())
+          throw new Error("Concordium returned a finalized transaction hash different from the pending job reference.");
         if (isPending(status)) {
           result.deferred++;
           continue;
@@ -194,6 +200,8 @@ export async function reconcilePendingJobSubmissions(
       if (record.status === "FUNDED" && record.refundSubmission) {
         const pending = record.refundSubmission;
         const status = await chain.submissionStatus(pending.transactionHash);
+        if (status.status === "finalized" && status.transactionHash?.toLowerCase() !== pending.transactionHash.toLowerCase())
+          throw new Error("Concordium returned a finalized transaction hash different from the pending job reference.");
         if (isPending(status)) {
           result.deferred++;
           continue;
