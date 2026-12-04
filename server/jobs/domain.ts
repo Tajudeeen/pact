@@ -14,7 +14,7 @@ export const jobAgreementInputSchema = z.object({
   providerOwnerAccount: z.string().min(1).max(160),
   providerWallet: z.string().min(1).max(160),
   serviceDescription: z.string().trim().min(10).max(2000),
-  amountAtomic,
+  amountAtomic: atomicAmount,
   asset: z.literal("CCD"),
   network: z.literal("concordium-testnet"),
   createdAt: isoDate,
