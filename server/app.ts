@@ -22,6 +22,7 @@ export function createApp(
   rate = new Map<string, { at: number; count: number }>(),
   getMarkets?: () => Promise<MarketBoard>,
   pactAccess?: { app: PactAccessHttpApp; routePath: string },
+  jobApi?: Omit<JobHttpDependencies, "store">,
 ) {
   const auth = new Auth(service.store, origin, service.now, allowedOwner),
     app = new Hono<{
@@ -105,6 +106,7 @@ export function createApp(
       c.set("mode", session.mode);
     } else if (
       !publicApiPaths.includes(c.req.path) &&
+      !(jobApi && (c.req.path === "/api/jobs" || c.req.path.startsWith("/api/jobs/"))) &&
       !/^\/api\/plans\/[^/]+$/.test(c.req.path)
     )
       throw new Fault(
