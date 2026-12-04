@@ -103,7 +103,7 @@ export class PactLane extends DurableObject<Cloudflare.Env> {
     return this.service;
   }
   private hasPendingJobSubmissions() {
-    if (!/^\\d+$/.test(this.env.PACT_ESCROW_CONTRACT_INDEX || "")) return false;
+    if (!/^\d+$/.test(this.env.PACT_ESCROW_CONTRACT_INDEX || "")) return false;
     return new SqlJobRepository(this.store).listPendingSubmissions(1).length > 0;
   }
   private needsAlarm() {
