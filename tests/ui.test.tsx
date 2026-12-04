@@ -17,7 +17,7 @@ describe("Pact agent-work routes", () => {
     ["/app/agents", "Agents"],
     ["/app/verification", "Identity"],
     ["/app/payments", "Escrow"],
-    ["/app/activity", "Jobs & evidence"],
+    ["/app/activity", "Jobs"],
     ["/app/evidence", "Build evidence"],
     ["/app/settings", "Settings"],
   ])("renders the %s workspace route", async (path, heading) => {
