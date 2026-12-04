@@ -31,7 +31,7 @@ A job agreement is immutable once funded. It must bind:
 - Asset and exact amount.
 - Delivery deadline.
 - Acceptance window.
-- Rejection/dispute policy.
+- Acceptance timeout and undelivered-job refund policy. Dispute arbitration is excluded from the first release.
 - Contract address and network.
 
 Changing material terms requires a new agreement and new funding authorization.
@@ -40,7 +40,7 @@ Changing material terms requires a new agreement and new funding authorization.
 
 The buyer funds an escrow contract before work begins. The contract holds the funds and exposes only explicitly allowed transitions. A backend status or client click cannot release funds.
 
-The initial implementation should support the smallest safe lifecycle: funded, delivered, accepted/released, expired/refunded, and disputed/held if a real dispute mechanism is included. If dispute arbitration cannot be implemented and tested, do not add a dispute state that can lock funds forever. Prefer a deterministic timeout/refund rule for the first release.
+The first release uses a deterministic lifecycle: funded, delivered, released after buyer acceptance or acceptance timeout, and refunded when the provider never delivers by the deadline. Dispute arbitration is excluded. Do not add a state that can lock funds indefinitely.
 
 ### 4. Portable work evidence
 
