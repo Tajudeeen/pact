@@ -51,6 +51,23 @@ export class SqlJobRepository {
       CREATE INDEX IF NOT EXISTS pact_jobs_provider_status
         ON pact_jobs(provider_agent_id, status, created_at);
     `);
+    // Older builds stored ACCEPTED and REFUNDABLE as database states before
+    // the contract's atomic accept/release and direct undelivered refund flow.
+    store.atomic(() => {
+      const legacyRows = store.db.prepare(
+        "SELECT job_id, status, state_json FROM pact_jobs WHERE status IN ('ACCEPTED', 'REFUNDABLE')",
+      ).all() as Array<{ job_id: string; status: string; state_json: string }>;
+      for (const row of legacyRows) {
+        const next = JSON.parse(row.state_json) as Record<string, unknown>;
+        const nextStatus = row.status === "ACCEPTED" ? "DELIVERED" : "FUNDED";
+        next.status = nextStatus;
+        delete next.acceptedAt;
+        delete next.refundableAt;
+        store.db.prepare(
+          "UPDATE pact_jobs SET status=?, state_json=? WHERE job_id=? AND status=?",
+        ).run(nextStatus, JSON.stringify(next), row.job_id, row.status);
+      }
+    });
   }
 
   create(agreement: JobAgreement): JobRecord {
