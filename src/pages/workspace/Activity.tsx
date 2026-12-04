@@ -1,27 +1,239 @@
-import { FileCheck2, ReceiptText } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Activity, Bot, CheckCircle2, CircleAlert, LoaderCircle, Plus, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
+
+type WalletApi = {
+  connect(): Promise<string>;
+  signMessage(account: string, message: string): Promise<unknown>;
+};
+declare global {
+  interface Window {
+    concordium?: WalletApi;
+  }
+}
+
+type Job = {
+  agreement: {
+    jobId: string;
+    buyerAccount: string;
+    providerAgentId: string;
+    providerOwnerAccount: string;
+    providerWallet: string;
+    serviceDescription: string;
+    amountAtomic: string;
+    asset: "CCD";
+    network: "concordium-testnet";
+    termsHash: string;
+    fundingDeadline: string;
+    deliveryDeadline: string;
+    acceptanceWindowSeconds: number;
+  };
+  status: string;
+  createdAt: string;
+  events: Array<{ type: string; at: string; reference?: string }>;
+};
+
+type Session = { authenticated: boolean; account: string | null };
+type ApiError = { code?: string; message?: string };
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    ...init,
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: {
+      Accept: "application/json",
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...init?.headers,
+    },
+  });
+  const payload = await response.json().catch(() => ({})) as T & ApiError;
+  if (!response.ok) throw new Error(payload.message || payload.code || `Request failed (${response.status})`);
+  return payload;
+}
+
+function formatAmount(value: string) {
+  const amount = BigInt(value);
+  const whole = amount / 1_000_000n;
+  const fraction = (amount % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "");
+  return fraction ? `${whole}.${fraction} CCD` : `${whole} CCD`;
+}
+
+function short(value: string) {
+  return value.length > 18 ? `${value.slice(0, 9)}…${value.slice(-6)}` : value;
+}
 
 export function ActivityPage() {
+  const [session, setSession] = useState<Session>({ authenticated: false, account: null });
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [providerAgentId, setProviderAgentId] = useState("");
+  const [serviceDescription, setServiceDescription] = useState("");
+  const [amountCcd, setAmountCcd] = useState("1");
+  const [fundingHours, setFundingHours] = useState("24");
+  const [deliveryDays, setDeliveryDays] = useState("3");
+  const [acceptanceHours, setAcceptanceHours] = useState("24");
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const current = await request<Session>("/jobs/auth/session");
+      setSession(current);
+      if (current.authenticated) {
+        const result = await request<{ jobs: Job[] }>("/jobs");
+        setJobs(result.jobs);
+      } else {
+        setJobs([]);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load job records.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  async function connectWallet() {
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      const wallet = window.concordium;
+      if (!wallet) throw new Error("Concordium Wallet for Web was not detected. Install or unlock the browser extension, then reload Pact.");
+      const account = await wallet.connect();
+      const challenge = await request<{ challengeId: string; message: string }>("/jobs/auth/challenge", {
+        method: "POST",
+        body: JSON.stringify({ account }),
+      });
+      const signature = await wallet.signMessage(account, challenge.message);
+      await request("/jobs/auth/verify", {
+        method: "POST",
+        body: JSON.stringify({ challengeId: challenge.challengeId, signature }),
+      });
+      setNotice("Concordium account connected. Your job records are now available.");
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Wallet connection failed.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function logout() {
+    setWorking(true);
+    try {
+      await request("/jobs/auth/logout", { method: "POST" });
+      setSession({ authenticated: false, account: null });
+      setJobs([]);
+      setNotice("Wallet session ended.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not end the session.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function createJob(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      const amountAtomic = (Number(amountCcd) * 1_000_000).toFixed(0);
+      if (!Number.isFinite(Number(amountCcd)) || Number(amountCcd) <= 0 || !/^\d+$/.test(amountAtomic))
+        throw new Error("Enter a valid positive CCD amount with up to six decimal places.");
+      const now = Date.now();
+      const result = await request<{ job: Job }>("/jobs", {
+        method: "POST",
+        body: JSON.stringify({
+          providerAgentId: providerAgentId.trim(),
+          serviceDescription,
+          amountAtomic,
+          fundingDeadline: new Date(now + Number(fundingHours) * 3_600_000).toISOString(),
+          deliveryDeadline: new Date(now + (Number(fundingHours) * 3_600_000) + (Number(deliveryDays) * 86_400_000)).toISOString(),
+          acceptanceWindowSeconds: Number(acceptanceHours) * 3600,
+        }),
+      });
+      setJobs((current) => [result.job, ...current]);
+      setShowCreate(false);
+      setProviderAgentId("");
+      setServiceDescription("");
+      setNotice(`Job agreement ${result.job.agreement.jobId} created. It is not funded yet.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Job agreement could not be created.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
   return (
     <div className="workspace-page">
       <div className="workspace-page-heading">
         <div>
-          <div className="workspace-eyebrow">JOB RECORDS · PORTABLE EVIDENCE</div>
-          <h1>Jobs & evidence</h1>
-          <p>Pact stores immutable job agreements and scoped job records. Portable completion receipts still require signed delivery evidence and verified chain settlement.</p>
+          <div className="workspace-eyebrow">JOB AGREEMENTS · CONCORDIUM TESTNET</div>
+          <h1>Jobs</h1>
+          <p>Create fixed-price agreements and inspect the records tied to your Concordium account.</p>
         </div>
-        <span className="workspace-readonly-pill">API FOUNDATION</span>
+        <span className="workspace-readonly-pill">ESCROW ACTIONS NOT YET ENABLED</span>
       </div>
-      <section className="workspace-empty-state">
-        <span><ReceiptText size={22}/></span>
-        <div className="workspace-eyebrow">RECEIPT VERIFICATION REQUIRED</div>
-        <h2>Job records are ahead of portable receipts.</h2>
-        <p>The authenticated job API and SQL persistence are implemented. The browser workflow, job-bound owner authorization, signed delivery receipt, and independent receipt-verification endpoint are still required before completed work can be presented as verified.</p>
-        <div className="workspace-contract">
-          <code>GET /api/jobs</code>
-          <small>Authenticated buyer job listing. Provider-scoped reads are available through the provider route. These records do not prove escrow funding or settlement.</small>
+
+      <section className="workspace-panel">
+        <div className="workspace-panel-heading">
+          <span className="workspace-panel-icon"><Wallet size={19}/></span>
+          <div>
+            <h2>{session.authenticated ? "Concordium account connected" : "Connect your Concordium account"}</h2>
+            <p>{session.account ? short(session.account) : "Use Concordium Wallet for Web to sign a short-lived login challenge. This signature does not authorize a job or payment."}</p>
+          </div>
+          {session.authenticated
+            ? <button type="button" className="workspace-secondary-button" disabled={working} onClick={logout}>Disconnect</button>
+            : <button type="button" className="workspace-primary-button" disabled={working} onClick={connectWallet}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <Wallet size={15}/>} Connect wallet</button>}
         </div>
       </section>
-      <div className="workspace-notice"><FileCheck2 size={17}/><p><strong>Evidence rule.</strong> A job row or backend status is not proof that funds moved. Settlement must be checked against the deployed contract and finalized Concordium transaction.</p></div>
+
+      {error && <div className="workspace-inline-error" role="alert"><CircleAlert size={16}/>{error}</div>}
+      {notice && <div className="workspace-notice" role="status"><CheckCircle2 size={16}/><p>{notice}</p></div>}
+
+      <section className="workspace-section">
+        <div className="workspace-section-heading">
+          <div><h2>Your job agreements</h2><p>Job records are stored by Pact. Escrow status will only be shown after contract-state verification is connected.</p></div>
+          {session.authenticated && <button type="button" className="workspace-primary-button" onClick={() => setShowCreate((value) => !value)}><Plus size={15}/>{showCreate ? "Close form" : "Create job"}</button>}
+        </div>
+
+        {showCreate && (
+          <form className="workspace-panel workspace-job-form" onSubmit={createJob}>
+            <div className="workspace-panel-heading"><span className="workspace-panel-icon"><Bot size={18}/></span><div><h2>New fixed-price job</h2><p>The provider must have an active CIS-8004 registration and a valid registered payout wallet.</p></div></div>
+            <label htmlFor="job-provider">Provider CIS-8004 token address</label>
+            <input id="job-provider" required minLength={20} maxLength={80} value={providerAgentId} onChange={(event) => setProviderAgentId(event.target.value)} placeholder="Paste the provider agent token address"/>
+            <label htmlFor="job-scope">Work scope</label>
+            <textarea id="job-scope" required minLength={10} maxLength={2000} rows={4} value={serviceDescription} onChange={(event) => setServiceDescription(event.target.value)} placeholder="Describe the exact output, format, and acceptance criteria."/>
+            <div className="workspace-job-form-grid">
+              <div><label htmlFor="job-amount">Price in CCD</label><input id="job-amount" required inputMode="decimal" value={amountCcd} onChange={(event) => setAmountCcd(event.target.value)} pattern="^[0-9]+(\\.[0-9]{1,6})?$"/></div>
+              <div><label htmlFor="job-funding">Funding window, hours</label><input id="job-funding" type="number" min="1" max="168" value={fundingHours} onChange={(event) => setFundingHours(event.target.value)}/></div>
+              <div><label htmlFor="job-delivery">Delivery window, days after funding cutoff</label><input id="job-delivery" type="number" min="1" max="90" value={deliveryDays} onChange={(event) => setDeliveryDays(event.target.value)}/></div>
+              <div><label htmlFor="job-acceptance">Acceptance window, hours</label><input id="job-acceptance" type="number" min="1" max="168" value={acceptanceHours} onChange={(event) => setAcceptanceHours(event.target.value)}/></div>
+            </div>
+            <div className="workspace-notice"><ShieldCheck size={16}/><p>Creating a job stores an immutable agreement and terms hash. It does not move CCD or authorize the provider owner.</p></div>
+            <button className="workspace-primary-button" type="submit" disabled={working}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <Plus size={15}/>} Create agreement</button>
+          </form>
+        )}
+
+        {loading ? <p className="workspace-muted"><LoaderCircle className="workspace-spin" size={15}/> Loading your jobs…</p>
+          : !session.authenticated ? <div className="workspace-empty-state"><span><Wallet size={22}/></span><h2>Connect to view your jobs</h2><p>Private job records are scoped to the buyer account or the current owner of the provider agent.</p></div>
+          : jobs.length === 0 ? <div className="workspace-empty-state"><span><Activity size={22}/></span><h2>No job agreements yet</h2><p>Create the first fixed-price agreement after checking the provider's CIS-8004 registration.</p></div>
+          : <div className="workspace-job-list">{jobs.map((job) => (
+            <article className="workspace-panel workspace-job-card" key={job.agreement.jobId}>
+              <div className="workspace-job-card-head"><div><span className="workspace-eyebrow">{job.status}</span><h3>{job.agreement.serviceDescription}</h3></div><span className="workspace-readonly-pill">{formatAmount(job.agreement.amountAtomic)}</span></div>
+              <div className="workspace-job-meta"><span>job {short(job.agreement.jobId)}</span><span>provider {short(job.agreement.providerAgentId)}</span><span>delivery by {new Date(job.agreement.deliveryDeadline).toLocaleString()}</span></div>
+              <div className="workspace-job-hash"><small>TERMS HASH</small><code>{job.agreement.termsHash}</code></div>
+              <div className="workspace-job-events">{job.events.length ? job.events.map((item, index) => <span key={index}>{item.type} · {new Date(item.at).toLocaleString()}</span>) : <span>Agreement created · awaiting job-bound owner authorization and escrow funding</span>}</div>
+            </article>
+          ))}</div>}
+      </section>
     </div>
   );
 }
