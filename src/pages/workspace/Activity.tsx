@@ -650,7 +650,53 @@ export function ActivityPage() {
               {job.ownerAuthorization
                 ? <div className="workspace-payment-state is-enabled"><i/> Owner authorization verified</div>
                 : <button className="workspace-primary-button" type="button" disabled={working || session.account !== job.agreement.providerOwnerAccount} onClick={() => authorizeProviderJob(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <ShieldCheck size={15}/>} Sign job authorization</button>}
-              <small className="workspace-muted">This signature authorizes the provider agent for this job's terms only. It does not authorize CCD transfers.</small>
+              {job.status === "FUNDED" && !job.deliveryReceipt && session.account === job.agreement.providerOwnerAccount && (
+                <div className="workspace-job-form workspace-delivery-form">
+                  <label htmlFor={`delivery-uri-${job.agreement.jobId}`}>Deliverable HTTPS URL</label>
+                  <input
+                    id={`delivery-uri-${job.agreement.jobId}`}
+                    type="url"
+                    required
+                    value={deliveryUris[job.agreement.jobId] ?? ""}
+                    onChange={(event) => setDeliveryUris((current) => ({ ...current, [job.agreement.jobId]: event.target.value }))}
+                    placeholder="https://…"
+                  />
+                  <label htmlFor={`delivery-digest-${job.agreement.jobId}`}>Deliverable SHA-256 digest</label>
+                  <input
+                    id={`delivery-digest-${job.agreement.jobId}`}
+                    required
+                    value={deliveryDigests[job.agreement.jobId] ?? ""}
+                    onChange={(event) => setDeliveryDigests((current) => ({ ...current, [job.agreement.jobId]: event.target.value }))}
+                    placeholder="64 hexadecimal characters"
+                    pattern="^(0x)?[0-9a-fA-F]{64}$"
+                  />
+                  <small className="workspace-muted">Sign the exact URL and digest with the registered provider-owner account. The digest should be SHA-256 of the final deliverable file.</small>
+                  <button className="workspace-primary-button" type="button" disabled={working} onClick={() => signDeliveryReceipt(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <ShieldCheck size={15}/>} Sign delivery receipt</button>
+                </div>
+              )}
+              {job.deliveryReceipt && (
+                <div className="workspace-payment-state is-enabled"><i/> Provider-signed receipt verified · SHA-256 {short(job.deliveryReceipt.outputDigest)}</div>
+              )}
+              {job.status === "FUNDED" && job.deliveryReceipt && (
+                <div className="workspace-job-actions">
+                  {job.deliverySubmission
+                    ? <button className="workspace-primary-button" type="button" disabled={working} onClick={() => verifyDelivery(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <RefreshCw size={15}/>} Verify delivery transaction</button>
+                    : <button className="workspace-primary-button" type="button" disabled={working || !escrowConfigured} onClick={() => submitDelivery(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <Wallet size={15}/>} Submit delivery on-chain</button>}
+                </div>
+              )}
+              {job.status === "DELIVERED" && job.deliveryEvidence && (
+                <div className="workspace-payment-state is-enabled"><i/> Delivery finalized · {short(job.deliveryEvidence.transactionHash)}</div>
+              )}
+              {job.status === "DELIVERED" && job.acceptanceDeadline && Date.now() > Date.parse(job.acceptanceDeadline) && (
+                <div className="workspace-job-actions">
+                  {job.settlementSubmission?.mode === "auto_release"
+                    ? <button className="workspace-primary-button" type="button" disabled={working} onClick={() => verifySettlement(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <RefreshCw size={15}/>} Verify timeout release</button>
+                    : !job.settlementSubmission
+                      ? <button className="workspace-primary-button" type="button" disabled={working || !escrowConfigured} onClick={() => settleJob(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <Wallet size={15}/>} Trigger timeout release</button>
+                      : null}
+                </div>
+              )}
+              <small className="workspace-muted">The provider-owner signature authorizes this job's exact terms and delivery evidence. Concordium contract calls handle funding and settlement separately.</small>
             </article>
           ))}</div>}
         </section>
