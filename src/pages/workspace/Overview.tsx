@@ -163,14 +163,14 @@ function StatusCard({ title, probe }: { title: string; probe: ReturnType<typeof 
 
 export function Overview() {
   const access = useProbe("/health", interpretHealth);
-  const payments = useProbe("/access/payment-health", interpretPayments);
+  const jobs = useProbe("/jobs/auth/session", interpretJobAuth);
   return (
     <div className="workspace-page">
       <div className="workspace-page-heading">
         <div>
           <div className="workspace-eyebrow">SYSTEM OVERVIEW</div>
           <h1>Workspace</h1>
-          <p>Integration readiness for Pact's agent-work trust and settlement foundation.</p>
+          <p>A read-only view of the identity, job, and escrow foundations for Pact.</p>
         </div>
         <span className="workspace-readonly-pill">READ-ONLY STATUS</span>
       </div>
@@ -185,25 +185,25 @@ export function Overview() {
           </div>
         </div>
         <div className="workspace-status-grid">
-          <StatusCard title="Identity API · Worker + D1" probe={access} />
-          <StatusCard title="x402 facilitator" probe={payments} />
+          <StatusCard title="Pact API · Worker + SQLite" probe={access} />
+          <StatusCard title="Authenticated job API" probe={jobs} />
         </div>
       </section>
       <section className="workspace-section">
         <div className="workspace-section-heading">
           <div>
             <h2>Protocol foundations</h2>
-            <p>Inspect the existing identity foundation and current settlement readiness. Job escrow and portable receipts are still being built.</p>
+            <p>Inspect provider identity, job authorization, escrow implementation, and evidence status.</p>
           </div>
         </div>
         <div className="workspace-action-grid">
           <Link to="/app/agents" className="workspace-action-card"><span><Bot size={18} /></span><div><strong>Agent identity</strong><p>Resolve a CIS-8004 registration and inspect its current owner and payment wallet.</p></div><ArrowRight size={16} /></Link>
-          <Link to="/app/verification" className="workspace-action-card"><span><ShieldCheck size={18} /></span><div><strong>Owner proof</strong><p>Verify control of the Concordium account associated with the current agent owner.</p></div><ArrowRight size={16} /></Link>
-          <Link to="/app/payments" className="workspace-action-card"><span><CreditCard size={18} /></span><div><strong>Settlement readiness</strong><p>Inspect x402 readiness. Conditional escrow is not deployed yet.</p></div><ArrowRight size={16} /></Link>
-          <Link to="/app/activity" className="workspace-action-card"><span><Activity size={18} /></span><div><strong>Work evidence</strong><p>Review the status of the portable receipt and work-history API.</p></div><ArrowRight size={16} /></Link>
+          <Link to="/app/verification" className="workspace-action-card"><span><ShieldCheck size={18} /></span><div><strong>Identity foundation</strong><p>Inspect registry owner and payout-wallet bindings, plus the job-bound proof requirement.</p></div><ArrowRight size={16} /></Link>
+          <Link to="/app/payments" className="workspace-action-card"><span><CreditCard size={18} /></span><div><strong>Native CCD escrow</strong><p>Review the contract lifecycle and current deployment verification gap.</p></div><ArrowRight size={16} /></Link>
+          <Link to="/app/activity" className="workspace-action-card"><span><Activity size={18} /></span><div><strong>Jobs & evidence</strong><p>Review job API coverage and the remaining receipt-verification work.</p></div><ArrowRight size={16} /></Link>
         </div>
       </section>
-      <div className="workspace-notice"><ShieldCheck size={17} /><p><strong>Evidence before claims.</strong> A registry response is not a job receipt. A payment-health response is not escrow funding. Only verified contract state can prove settlement.</p></div>
+      <div className="workspace-notice"><ShieldCheck size={17} /><p><strong>Evidence before claims.</strong> A registry response is not a job receipt. A job record is not escrow funding. Only finalized contract state can prove settlement.</p></div>
     </div>
   );
 }
