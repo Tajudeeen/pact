@@ -19,6 +19,15 @@ const input = {
   acceptanceWindowSeconds: 3600,
 };
 
+const evidence = {
+  transactionHash: "a".repeat(64),
+  blockHash: "b".repeat(64),
+  contract: { index: "100", subindex: "0" },
+  receiveName: "pact_escrow.fund",
+  eventHex: "00",
+  verifiedAt: "2026-12-04T10:10:01.000Z",
+};
+
 describe("SqlJobRepository", () => {
   let store: Store | undefined;
   afterEach(() => {
@@ -44,20 +53,28 @@ describe("SqlJobRepository", () => {
     const agreement = createJobAgreement(input);
     repository.create(agreement);
 
+    expect(() => repository.transition(agreement.jobId, "CREATED", {
+      type: "FUND",
+      at: "2026-12-04T10:10:00.000Z",
+      transactionRef: "funding-tx-0001",
+    })).toThrow(/finalized.*verified Concordium transaction/i);
+
+    repository.attachFundingSubmission(agreement.jobId, "a".repeat(64), "2026-12-04T10:10:00.000Z");
     const funded = repository.transition(agreement.jobId, "CREATED", {
       type: "FUND",
       at: "2026-12-04T10:10:00.000Z",
       transactionRef: "funding-tx-0001",
-    });
+    }, evidence);
     expect(funded.status).toBe("FUNDED");
 
     expect(() => repository.transition(agreement.jobId, "CREATED", {
       type: "FUND",
       at: "2026-12-04T10:11:00.000Z",
       transactionRef: "funding-tx-0002",
-    })).toThrow(JobRepositoryConflict);
+    }, evidence)).toThrow(JobRepositoryConflict);
 
     expect(repository.get(agreement.jobId)?.status).toBe("FUNDED");
+    expect(repository.get(agreement.jobId)?.fundingEvidence?.transactionHash).toBe(evidence.transactionHash);
   });
 
   it("rolls back invalid transitions without changing stored state", () => {
