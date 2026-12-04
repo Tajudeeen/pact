@@ -384,9 +384,6 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     if (!deps.chain || !deps.escrow?.contract)
       return c.json({ code: "CHAIN_VERIFICATION_UNAVAILABLE", message: "Concordium escrow verification is not configured." }, 503);
 
-    const submittedAt = now().toISOString();
-    repository.attachFundingSubmission(jobId, parsed.data.transactionHash, submittedAt);
-
     const provider = await deps.registry.resolve({
       tokenAddress: record.agreement.providerAgentId,
       network: TESTNET,
@@ -399,10 +396,14 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     ) return c.json({ code: "PROVIDER_BINDING_CHANGED", message: "The provider registration changed before funding could be verified." }, 409);
 
     const status = await deps.chain.submissionStatus(parsed.data.transactionHash);
+    if (status.status === "absent")
+      return c.json({ code: "TRANSACTION_NOT_FOUND", message: "Concordium does not know this transaction hash. Check it and submit again." }, 409);
+    const submittedAt = now().toISOString();
+    repository.attachFundingSubmission(jobId, parsed.data.transactionHash, submittedAt);
     if (status.status === "received" || status.status === "committed")
       return c.json({ status: "pending", job: repository.get(jobId) }, 202);
     if (status.status !== "finalized")
-      return c.json({ code: "TRANSACTION_NOT_FOUND", message: "Concordium has not finalized this transaction. Check the hash and retry after it is included." }, 409);
+      return c.json({ code: "TRANSACTION_NOT_FINALIZED", message: "Concordium has not finalized this transaction yet." }, 409);
 
     let verified;
     try {
