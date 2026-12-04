@@ -118,6 +118,13 @@ function decodeFundedEvent(eventHex: string) {
   return { jobIdHash, termsHash, buyer, provider, providerOwner, amountMicroCcd };
 }
 
+function atomicAmount(value: string | number | undefined): string | null {
+  if (typeof value === "string" && /^\d+$/.test(value)) return value;
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0)
+    return String(value);
+  return null;
+}
+
 function addressMatches(actual: ConcordiumUpdateTrace["address"], expected: ConcordiumContractAddress) {
   return Boolean(
     actual &&
@@ -152,7 +159,7 @@ export function verifyFundedSubmission(
     item.instigator?.type === "account" &&
     item.instigator.address === expectation.buyerAccount &&
     item.receiveName === "pact_escrow.fund" &&
-    String(item.amount ?? "") === expectation.amountMicroCcd
+    atomicAmount(item.amount) === expectation.amountMicroCcd
   );
 
   if (matching.length !== 1)
@@ -176,8 +183,11 @@ export function verifyFundedSubmission(
     throw new Error("The finalized contract event does not match the immutable Pact job agreement.");
 
   const blockHash = submission.blockHashes?.[0];
-  if (!blockHash || !/^[0-9a-f]{64}$/i.test(blockHash))
-    throw new Error("The finalized transaction has no valid finalized block reference.");
+  if (
+    submission.blockHashes?.length !== 1 ||
+    !blockHash ||
+    !/^[0-9a-f]{64}$/i.test(blockHash)
+  ) throw new Error("The finalized transaction has no unique valid finalized block reference.");
 
   return {
     transactionHash: submission.transactionHash.toLowerCase(),
