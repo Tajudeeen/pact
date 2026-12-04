@@ -14,7 +14,7 @@ describe("Pact agent-work routes", () => {
   });
 
   it.each([
-    ["/app/agents", "Provider agents"],
+    ["/app/agents", "Agents"],
     ["/app/verification", "Identity"],
     ["/app/payments", "Escrow"],
     ["/app/activity", "Jobs & evidence"],
