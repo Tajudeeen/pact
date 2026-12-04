@@ -56,14 +56,14 @@ describe("SqlJobRepository", () => {
     expect(() => repository.transition(agreement.jobId, "CREATED", {
       type: "FUND",
       at: "2026-12-04T10:10:00.000Z",
-      transactionRef: "funding-tx-0001",
+      transactionRef: evidence.transactionHash,
     })).toThrow(/finalized.*verified Concordium transaction/i);
 
     repository.attachFundingSubmission(agreement.jobId, "a".repeat(64), "2026-12-04T10:10:00.000Z");
     const funded = repository.transition(agreement.jobId, "CREATED", {
       type: "FUND",
       at: "2026-12-04T10:10:00.000Z",
-      transactionRef: "funding-tx-0001",
+      transactionRef: evidence.transactionHash,
     }, evidence);
     expect(funded.status).toBe("FUNDED");
 
