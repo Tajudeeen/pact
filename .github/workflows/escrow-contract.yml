@@ -1,0 +1,48 @@
+name: escrow-contract
+
+on:
+  pull_request:
+    paths:
+      - "contracts/pact-escrow/**"
+      - ".github/workflows/escrow-contract.yml"
+  push:
+    branches:
+      - main
+      - trustbond-agent-commerce
+    paths:
+      - "contracts/pact-escrow/**"
+      - ".github/workflows/escrow-contract.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts/pact-escrow
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+
+      - name: Install cargo-concordium
+        run: cargo install --locked cargo-concordium
+
+      - name: Build Concordium module
+        run: |
+          mkdir -p concordium-out
+          cargo concordium build --out ./concordium-out/pact_escrow.wasm.v1
+
+      - name: Upload contract module
+        uses: actions/upload-artifact@v4
+        with:
+          name: pact-escrow-wasm
+          path: contracts/pact-escrow/concordium-out/pact_escrow.wasm.v1
+          if-no-files-found: error
