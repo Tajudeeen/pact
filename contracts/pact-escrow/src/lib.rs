@@ -34,7 +34,7 @@ pub enum JobStatus {
     Refunded,
 }
 
-#[derive(Serialize, Clone, Copy)]
+#[derive(Serialize, SchemaType, Clone, Copy)]
 pub struct Job {
     pub buyer: AccountAddress,
     pub provider: AccountAddress,
@@ -67,6 +67,7 @@ pub enum ContractError {
     InvalidStatus,
     DeliveryDeadlinePassed,
     AcceptanceWindowStillOpen,
+    AcceptanceWindowClosed,
     AcceptanceWindowTooLong,
     RefundNotAvailable,
 }
@@ -112,16 +113,19 @@ fn init(_ctx: &InitContext, state_builder: &mut StateBuilder) -> InitResult<Stat
     name = "fund",
     parameter = "FundParams",
     payable,
-    mutable
+    mutable,
+    enable_logger
 )]
 fn fund(
     ctx: &ReceiveContext,
     host: &mut Host<State>,
+    amount: Amount,
+    logger: &mut Logger,
 ) -> Result<(), ContractError> {
     let params: FundParams = ctx.parameter_cursor().get()?;
     let now = ctx.metadata().slot_time().timestamp_millis();
 
-    ensure!(ctx.amount() > Amount::zero(), ContractError::InvalidAmount);
+    ensure!(amount > Amount::zero(), ContractError::InvalidAmount);
     ensure!(host.state().jobs.get(&params.job_id).is_none(), ContractError::JobAlreadyExists);
     ensure!(now <= params.funding_deadline_ms, ContractError::FundingDeadlinePassed);
     ensure!(params.funding_deadline_ms < params.delivery_deadline_ms, ContractError::InvalidDeadlines);
@@ -132,9 +136,9 @@ fn fund(
     );
 
     let job = Job {
-        buyer: ctx.sender().get_account().ok_or(ContractError::NotBuyer)?,
+        buyer: match ctx.sender() { Address::Account(account) => account, Address::Contract(_) => bail!(ContractError::NotBuyer) },
         provider: params.provider,
-        amount: ctx.amount(),
+        amount,
         terms_hash: params.terms_hash,
         provider_agent_hash: params.provider_agent_hash,
         funding_deadline_ms: params.funding_deadline_ms,
@@ -146,7 +150,6 @@ fn fund(
     };
     host.state_mut().jobs.insert(params.job_id, job);
 
-    let mut logger = Logger::init();
     logger.log(&EscrowEvent::Funded {
         job_id: params.job_id,
         terms_hash: params.terms_hash,
@@ -162,11 +165,13 @@ fn fund(
     contract = "pact_escrow",
     name = "deliver",
     parameter = "DeliverParams",
-    mutable
+    mutable,
+    enable_logger
 )]
 fn deliver(
     ctx: &ReceiveContext,
     host: &mut Host<State>,
+    logger: &mut Logger,
 ) -> Result<(), ContractError> {
     let params: DeliverParams = ctx.parameter_cursor().get()?;
     let now = ctx.metadata().slot_time().timestamp_millis();
@@ -181,7 +186,6 @@ fn deliver(
     job.output_digest = params.output_digest;
     host.state_mut().jobs.insert(params.job_id, job);
 
-    let mut logger = Logger::init();
     logger.log(&EscrowEvent::Delivered {
         job_id: params.job_id,
         output_digest: params.output_digest,
@@ -195,11 +199,13 @@ fn deliver(
     contract = "pact_escrow",
     name = "accept",
     parameter = "JobParams",
-    mutable
+    mutable,
+    enable_logger
 )]
 fn accept(
     ctx: &ReceiveContext,
     host: &mut Host<State>,
+    logger: &mut Logger,
 ) -> Result<(), ContractError> {
     let params: JobParams = ctx.parameter_cursor().get()?;
     let job = *host.state().jobs.get(&params.job_id).ok_or(ContractError::JobNotFound)?;
@@ -208,14 +214,13 @@ fn accept(
     ensure!(job.status == JobStatus::Delivered, ContractError::InvalidStatus);
     ensure!(ctx.sender().matches_account(&job.buyer), ContractError::NotBuyer);
     let acceptance_deadline = job.delivered_at_ms.saturating_add(job.acceptance_window_ms);
-    ensure!(now <= acceptance_deadline, ContractError::AcceptanceWindowStillOpen);
+    ensure!(now <= acceptance_deadline, ContractError::AcceptanceWindowClosed);
 
     host.invoke_transfer(&job.provider, job.amount)?;
     let mut settled = job;
     settled.status = JobStatus::Released;
     host.state_mut().jobs.insert(params.job_id, settled);
 
-    let mut logger = Logger::init();
     logger.log(&EscrowEvent::Released {
         job_id: params.job_id,
         provider: job.provider,
@@ -231,11 +236,13 @@ fn accept(
     contract = "pact_escrow",
     name = "auto_release",
     parameter = "JobParams",
-    mutable
+    mutable,
+    enable_logger
 )]
 fn auto_release(
     ctx: &ReceiveContext,
     host: &mut Host<State>,
+    logger: &mut Logger,
 ) -> Result<(), ContractError> {
     let params: JobParams = ctx.parameter_cursor().get()?;
     let job = *host.state().jobs.get(&params.job_id).ok_or(ContractError::JobNotFound)?;
@@ -250,7 +257,6 @@ fn auto_release(
     settled.status = JobStatus::Released;
     host.state_mut().jobs.insert(params.job_id, settled);
 
-    let mut logger = Logger::init();
     logger.log(&EscrowEvent::Released {
         job_id: params.job_id,
         provider: job.provider,
@@ -265,11 +271,13 @@ fn auto_release(
     contract = "pact_escrow",
     name = "refund_undelivered",
     parameter = "JobParams",
-    mutable
+    mutable,
+    enable_logger
 )]
 fn refund_undelivered(
     ctx: &ReceiveContext,
     host: &mut Host<State>,
+    logger: &mut Logger,
 ) -> Result<(), ContractError> {
     let params: JobParams = ctx.parameter_cursor().get()?;
     let job = *host.state().jobs.get(&params.job_id).ok_or(ContractError::JobNotFound)?;
@@ -284,7 +292,6 @@ fn refund_undelivered(
     settled.status = JobStatus::Refunded;
     host.state_mut().jobs.insert(params.job_id, settled);
 
-    let mut logger = Logger::init();
     logger.log(&EscrowEvent::Refunded {
         job_id: params.job_id,
         buyer: job.buyer,
