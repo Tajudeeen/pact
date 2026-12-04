@@ -62,7 +62,8 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
   const createId = deps.createId ?? (() => globalThis.crypto.randomUUID());
 
   async function requirePrincipal(request: Request): Promise<JobPrincipal> {
-    const resolver = deps.auth ?? deps.principal;\n    const principal = resolver ? await resolver.resolve(request) : null;
+    const resolver = deps.auth ?? deps.principal;
+    const principal = resolver ? await resolver.resolve(request) : null;
     if (!principal || !validAccount(principal.account))
       throw new JobHttpError(401, "SIGN_IN_REQUIRED", "Sign in with a Concordium account first.");
     return principal;
@@ -203,7 +204,9 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
   });
 
   app.onError((error, c) => {
-    if (error instanceof JobAuthError)\n      return c.json({ code: error.code, message: error.message }, 401);\n    if (error instanceof JobHttpError)
+    if (error instanceof JobAuthError)
+      return c.json({ code: error.code, message: error.message }, 401);
+    if (error instanceof JobHttpError)
       return c.json({ code: error.code, message: error.message }, error.status as 400);
     if (error instanceof z.ZodError)
       return c.json({ code: "INVALID_INPUT", message: error.issues[0]?.message ?? "Invalid input." }, 400);
