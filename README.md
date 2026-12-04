@@ -95,9 +95,13 @@ pnpm install
 pnpm typecheck
 pnpm test
 pnpm build
+
+cd contracts/pact-escrow
+cargo test
+cargo concordium build --out ./concordium-out/pact_escrow.wasm.v1
 ```
 
-The test suite includes legacy Pact Access behavior plus new job-domain and SQLite-repository tests. Preserve the legacy tests while extracting reusable identity components. Run CI and add contract-level tests before presenting the new flow as complete.
+The root test suite includes legacy Pact Access behavior plus new job-domain and SQLite-repository tests. The escrow crate has deadline and funding-amount boundary tests. Run both GitHub Actions workflows and add contract integration tests before presenting the new flow as complete.
 
 ## Documentation
 
