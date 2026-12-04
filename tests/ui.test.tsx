@@ -17,7 +17,7 @@ describe("Pact agent-work routes", () => {
     ["/app/agents", "Agents"],
     ["/app/verification", "Identity"],
     ["/app/payments", "Escrow"],
-    ["/app/activity", "Jobs & evidence"],
+    ["/app/activity", "Jobs"],
     ["/app/evidence", "Build evidence"],
     ["/app/settings", "Settings"],
   ])("renders the %s workspace route", async (path, heading) => {
@@ -27,7 +27,7 @@ describe("Pact agent-work routes", () => {
 
   it("routes the legacy evidence URL to the current jobs and evidence page", async () => {
     render(<MemoryRouter initialEntries={["/evidence"]}><App /></MemoryRouter>);
-    expect(await screen.findByRole("heading", { name: "Jobs & evidence" })).toBeDefined();
+    expect(await screen.findByRole("heading", { name: "Jobs" })).toBeDefined();
   });
 
   it("keeps unknown public routes on the public homepage", async () => {

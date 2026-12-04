@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Store } from "../server/store";
 import { createJobHttpRoutes } from "../server/jobs/http";
+import { ConcordiumJobAuth } from "../server/jobs/auth";
 import type { ResolvedCis8004Agent } from "../server/access/agent-registry-binding";
 
 const buyer = "3kBx2h5Y2veb4hZgAJWPrr8RyQESKm5TjzF3ti1QQ4VSYLwK1G";
@@ -115,6 +116,78 @@ describe("TrustBond job HTTP API", () => {
       const list = await app.request("/api/jobs");
       expect(list.status).toBe(200);
       expect((await list.json() as { jobs: unknown[] }).jobs).toHaveLength(1);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("requires a fresh provider-owner signature bound to the exact job terms", async () => {
+    const store = new Store(":memory:");
+    const signatureVerifier = vi.fn(async () => true);
+    const auth = new ConcordiumJobAuth(
+      store,
+      { getAccountInfo: async () => ({ credentials: ["fresh"] }) },
+      { verifyMessageSignature: signatureVerifier },
+      () => Date.parse("2026-12-04T12:00:00.000Z"),
+    );
+    const app = createJobHttpRoutes({
+      store,
+      auth,
+      origin: "https://pact.test",
+      registry: { resolve: async () => resolved },
+      now: () => new Date("2026-12-04T12:00:00.000Z"),
+      createId: (() => { let n = 0; return () => `job-test-${++n}`; })(),
+    });
+    async function login(account: string) {
+      const challengeResponse = await app.request("/api/jobs/auth/challenge", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ account }),
+      });
+      const challenge = await challengeResponse.json() as { challengeId: string };
+      const verifyResponse = await app.request("/api/jobs/auth/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ challengeId: challenge.challengeId, signature: { signature: "wallet-signature" } }),
+      });
+      expect(verifyResponse.status).toBe(200);
+      return verifyResponse.headers.get("set-cookie")!.split(";")[0]!;
+    }
+    try {
+      const buyerCookie = await login(buyer);
+      const created = await app.request("/api/jobs", {
+        method: "POST",
+        headers: { cookie: buyerCookie, origin: "https://pact.test", "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      expect(created.status).toBe(201);
+      const job = (await created.json() as { job: { agreement: { jobId: string; termsHash: string } } }).job;
+      const ownerCookie = await login(owner);
+      const challengeResponse = await app.request(`/api/jobs/${job.agreement.jobId}/owner-authorization/challenge`, {
+        method: "POST",
+        headers: { cookie: ownerCookie, origin: "https://pact.test" },
+      });
+      expect(challengeResponse.status).toBe(201);
+      const challenge = await challengeResponse.json() as { challengeId: string; message: string };
+      expect(challenge.message).toContain(job.agreement.jobId);
+      expect(challenge.message).toContain(job.agreement.termsHash);
+      expect(challenge.message).toContain(wallet);
+      const verifyResponse = await app.request(`/api/jobs/${job.agreement.jobId}/owner-authorization/verify`, {
+        method: "POST",
+        headers: { cookie: ownerCookie, origin: "https://pact.test", "content-type": "application/json" },
+        body: JSON.stringify({ challengeId: challenge.challengeId, signature: { signature: "owner-signature" } }),
+      });
+      expect(verifyResponse.status).toBe(200);
+      const authorized = (await verifyResponse.json() as { job: { ownerAuthorization?: { termsHash: string; account: string } } }).job;
+      expect(authorized.ownerAuthorization?.termsHash).toBe(job.agreement.termsHash);
+      expect(authorized.ownerAuthorization?.account).toBe(owner);
+      expect(signatureVerifier).toHaveBeenCalledTimes(3);
+      const replay = await app.request(`/api/jobs/${job.agreement.jobId}/owner-authorization/verify`, {
+        method: "POST",
+        headers: { cookie: ownerCookie, origin: "https://pact.test", "content-type": "application/json" },
+        body: JSON.stringify({ challengeId: challenge.challengeId, signature: { signature: "owner-signature" } }),
+      });
+      expect(replay.status).toBe(409);
     } finally {
       store.close();
     }

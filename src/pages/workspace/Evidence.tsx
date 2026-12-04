@@ -28,19 +28,18 @@ const commands: Command[] = [
 
 const verified: Array<[string, string]> = [
   ["CIS-8004 registry adapter", "Resolves active registry records, Agent Cards, current owners, and registered agentWallet bindings."],
-  ["Concordium signature verifier", "Reusable server-side account-signature verification exists. The current job flow still needs a fresh signature bound to the exact job agreement."],
+  ["Concordium signature verifier", "Server-side verification now checks a one-time provider-owner signature bound to the exact job ID, buyer, provider agent, current payout wallet, network, terms hash, and expiry."],
   ["Job agreement domain", "Validates fixed-price job terms and creates a canonical SHA-256 terms hash."],
   ["Job persistence and API", "SQL persistence and authenticated buyer/provider-scoped job reads are implemented. API records do not control escrow balances."],
   ["Rust escrow contract", "A first-pass native-CCD Concordium contract implements funding, provider delivery, buyer acceptance, timeout release, refund, events, and a read-only view."],
 ];
 
 const gaps: Array<[string, string]> = [
-  ["Job-bound owner authorization", "Bind the current owner signature to job ID, parties, terms hash, network, nonce, and expiry before funding."],
   ["Contract CI verification", "PR #20 adds Concordium entrypoint tests. The workflow result must be checked before this is marked verified."],
   ["Testnet contract deployment", "No deployed escrow address or module reference is published."],
   ["Live settlement", "No independently verified testnet funding, delivery, acceptance, timeout release, or refund transaction is claimed."],
   ["Portable delivery receipt", "Provider-signed receipt format, digest verification, and independent evidence lookup remain outstanding."],
-  ["End-to-end browser flow", "The workspace does not yet provide a complete browser-to-chain job lifecycle."],
+  ["Escrow browser actions", "The browser can create agreements and verify provider-owner authorization. Wallet-funded escrow calls, delivery, acceptance, timeout release, and refunds are not wired to the deployed contract."],
 ];
 
 export function Evidence() {

@@ -7,7 +7,7 @@ const navigation = [
   { to: "/app/agents", label: "Provider agents", icon: Bot },
   { to: "/app/verification", label: "Identity", icon: ShieldCheck },
   { to: "/app/payments", label: "Escrow", icon: CreditCard },
-  { to: "/app/activity", label: "Jobs & evidence", icon: Activity },
+  { to: "/app/activity", label: "Jobs", icon: Activity },
   { to: "/app/evidence", label: "Build evidence", icon: FileCheck2 },
   { to: "/app/settings", label: "Settings", icon: Settings },
 ];
