@@ -272,6 +272,17 @@ describe("Pact delivery, settlement, and refund APIs", () => {
       expect(settled.status).toBe("verified");
       expect(settled.job.status).toBe("RELEASED");
       expect(settled.job.settlementEvidence?.transactionHash).toBe(releaseHash);
+
+      const evidenceResponse = await job.app.request(`/api/evidence/${job.agreement.jobId}`);
+      expect(evidenceResponse.status).toBe(200);
+      const bundle = await evidenceResponse.json() as {
+        schema: string;
+        deliveryReceipt: { accountInfoSnapshot: { accountAddress: string } };
+        settlement: { transactionHash: string };
+      };
+      expect(bundle.schema).toBe("pact-trustbond-evidence/v1");
+      expect(bundle.deliveryReceipt.accountInfoSnapshot.accountAddress).toBe(Buffer.from(decodeAccount(owner)).toString("hex"));
+      expect(bundle.settlement.transactionHash).toBe(releaseHash);
     } finally {
       job.store.close();
     }
@@ -346,6 +357,17 @@ describe("Pact delivery, settlement, and refund APIs", () => {
       const result = await response.json() as { job: { status: string; refundEvidence?: { transactionHash: string } } };
       expect(result.job.status).toBe("REFUNDED");
       expect(result.job.refundEvidence?.transactionHash).toBe(refundHash);
+
+      const evidenceResponse = await job.app.request(`/api/evidence/${job.agreement.jobId}`);
+      expect(evidenceResponse.status).toBe(200);
+      const bundle = await evidenceResponse.json() as {
+        deliveryReceipt: null;
+        delivery: null;
+        refund: { transactionHash: string };
+      };
+      expect(bundle.deliveryReceipt).toBeNull();
+      expect(bundle.delivery).toBeNull();
+      expect(bundle.refund.transactionHash).toBe(refundHash);
     } finally {
       job.store.close();
     }
