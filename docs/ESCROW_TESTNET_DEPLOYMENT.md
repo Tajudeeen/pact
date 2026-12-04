@@ -63,7 +63,7 @@ The first real job funding transaction must be built from the canonical job agre
 
 - Call `pact_escrow.fund`.
 - Use the exact 32-byte job ID, terms hash, and provider-agent commitment.
-- Use the provider payout account resolved from the current trusted CIS-8004 registry record.
+- Use the provider payout account and current provider owner account resolved from the trusted CIS-8004 registry record. The backend must verify the owner's job-bound signature before returning the funding parameters.
 - Set the committed amount in microCCD and attach exactly the same native CCD amount.
 - Use funding and delivery deadlines in milliseconds and an acceptance window between 60 seconds and 7 days.
 - Be signed by the buyer account that owns the agreement.
