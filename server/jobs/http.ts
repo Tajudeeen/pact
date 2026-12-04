@@ -171,6 +171,24 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     return c.json({ job: record }, 201);
   });
 
+  app.get("/api/agents/:agentId", async (c) => {
+    const agentId = c.req.param("agentId");
+    if (!/^[1-9A-HJ-NP-Za-km-z]{20,80}$/.test(agentId))
+      return c.json({ code: "INVALID_AGENT_ID", message: "Enter a valid CIS-8004 token address." }, 400);
+    const agent = await deps.registry.resolve({ tokenAddress: agentId, network: TESTNET });
+    if (!agent || agent.tokenAddress !== agentId)
+      return c.json({ code: "AGENT_NOT_FOUND", message: "No matching CIS-8004 agent was found." }, 404);
+    c.header("Cache-Control", "no-store");
+    return c.json({
+      agent: {
+        tokenAddress: agent.tokenAddress,
+        status: agent.status,
+        ownerAccount: agent.ownerAccount,
+        agentWallet: agent.agentWallet,
+      },
+    });
+  });
+
   app.get("/api/jobs/provider/:agentId", async (c) => {
     const principal = await requirePrincipal(c.req.raw);
     const agentId = c.req.param("agentId");
