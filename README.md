@@ -57,7 +57,7 @@ The repository is being redirected from Pact Access to agent work trust and sett
 
 **Still required for the new product**
 - A tested job-agreement domain and SQLite lifecycle repository now exist. Authenticated job APIs, D1 persistence, and job-bound owner authorization are still required.
-- A Concordium escrow contract with safe funding, acceptance, refund, timeout, and dispute transitions.
+- A first-pass Concordium escrow contract now exists under `contracts/pact-escrow`. It still needs a successful Wasm build, integration tests, and testnet deployment before Pact can claim live escrow.
 - A real end-to-end x402-to-escrow funding and settlement path.
 - A verifiable work-receipt format and portable evidence query.
 - A real testnet transaction and independent explorer verification.
