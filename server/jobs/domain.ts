@@ -86,7 +86,9 @@ export interface JobRecord {
   deliverySubmission?: { transactionHash: string; submittedAt: string };
   deliveryReceipt?: JobDeliveryReceipt;
   deliveryEvidence?: JobChainEvidence;
+  settlementSubmission?: { transactionHash: string; submittedAt: string; mode: "accept" | "auto_release" };
   settlementEvidence?: JobChainEvidence;
+  refundSubmission?: { transactionHash: string; submittedAt: string };
   refundEvidence?: JobChainEvidence;
   ownerAuthorization?: {
     account: string;
