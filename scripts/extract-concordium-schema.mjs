@@ -18,6 +18,7 @@ function extractSchema(bytes) {
   if (
     bytes.length < 16 ||
     bytes.readUInt32BE(0) !== 1 ||
+    bytes.readUInt32BE(4) !== bytes.length - 8 ||
     bytes.subarray(8, 12).toString("hex") !== "0061736d" ||
     bytes.subarray(12, 16).toString("hex") !== "01000000"
   ) throw new Error("Expected a Concordium V1 WebAssembly module.");
