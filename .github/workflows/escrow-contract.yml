@@ -35,6 +35,9 @@ jobs:
       - name: Install cargo-concordium
         run: cargo install --locked cargo-concordium
 
+      - name: Run contract unit tests
+        run: cargo test
+
       - name: Build Concordium module
         run: |
           mkdir -p concordium-out
