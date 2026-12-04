@@ -217,6 +217,85 @@ export class SqlJobRepository {
     });
   }
 
+  attachDeliveryReceipt(jobId: string, receipt: NonNullable<JobRecord["deliveryReceipt"]>): JobRecord {
+    if (!/^0x[0-9a-f]{64}$/i.test(receipt.outputDigest))
+      throw new JobRepositoryConflict("A valid SHA-256 delivery digest is required.");
+    if (!receipt.message || !receipt.challengeId || !receipt.signature)
+      throw new JobRepositoryConflict("A verified provider-signed delivery receipt is required.");
+    return this.store.atomic(() => {
+      const row = this.store.db.prepare(
+        "SELECT status, state_json FROM pact_jobs WHERE job_id=?",
+      ).get(jobId) as { status: JobStatus; state_json: string } | undefined;
+      if (!row) throw new JobRepositoryConflict("Job does not exist.");
+      if (row.status !== "FUNDED") throw new JobRepositoryConflict("A delivery receipt can only be attached to a funded job.");
+      const current = JSON.parse(row.state_json) as JobRecord;
+      if (
+        receipt.providerOwnerAccount !== current.agreement.providerOwnerAccount ||
+        current.ownerAuthorization?.account !== receipt.providerOwnerAccount ||
+        current.ownerAuthorization.termsHash !== current.agreement.termsHash
+      ) throw new JobRepositoryConflict("The delivery receipt signer does not match the verified provider owner.");
+      if (current.deliveryReceipt && current.deliveryReceipt.message !== receipt.message)
+        throw new JobRepositoryConflict("A different delivery receipt is already attached to this job.");
+      const next = { ...current, deliveryReceipt: current.deliveryReceipt ?? receipt };
+      const result = this.store.db.prepare(
+        "UPDATE pact_jobs SET state_json=?, updated_at=? WHERE job_id=? AND status='FUNDED' AND terms_hash=?",
+      ).run(JSON.stringify(next), receipt.signedAt, jobId, current.agreement.termsHash);
+      if (Number(result.changes) !== 1)
+        throw new JobRepositoryConflict("Delivery receipt attachment lost its compare-and-set race.");
+      return next;
+    });
+  }
+
+  attachDeliverySubmission(jobId: string, transactionHash: string, submittedAt: string): JobRecord {
+    if (!/^[0-9a-f]{64}$/i.test(transactionHash))
+      throw new JobRepositoryConflict("A valid Concordium transaction hash is required.");
+    return this.store.atomic(() => {
+      const row = this.store.db.prepare(
+        "SELECT status, state_json FROM pact_jobs WHERE job_id=?",
+      ).get(jobId) as { status: JobStatus; state_json: string } | undefined;
+      if (!row) throw new JobRepositoryConflict("Job does not exist.");
+      if (row.status !== "FUNDED") throw new JobRepositoryConflict("Only funded jobs can attach a delivery submission.");
+      const current = JSON.parse(row.state_json) as JobRecord;
+      if (!current.deliveryReceipt) throw new JobRepositoryConflict("A verified provider-signed delivery receipt is required.");
+      if (current.deliverySubmission && current.deliverySubmission.transactionHash !== transactionHash.toLowerCase())
+        throw new JobRepositoryConflict("A different delivery transaction is already attached to this job.");
+      const next = {
+        ...current,
+        deliverySubmission: current.deliverySubmission ?? {
+          transactionHash: transactionHash.toLowerCase(),
+          submittedAt,
+        },
+      };
+      const result = this.store.db.prepare(
+        "UPDATE pact_jobs SET state_json=?, updated_at=? WHERE job_id=? AND status='FUNDED' AND terms_hash=?",
+      ).run(JSON.stringify(next), submittedAt, jobId, current.agreement.termsHash);
+      if (Number(result.changes) !== 1)
+        throw new JobRepositoryConflict("Delivery submission attachment lost its compare-and-set race.");
+      return next;
+    });
+  }
+
+  clearDeliverySubmission(jobId: string, transactionHash: string, clearedAt: string): JobRecord {
+    return this.store.atomic(() => {
+      const row = this.store.db.prepare(
+        "SELECT status, state_json FROM pact_jobs WHERE job_id=?",
+      ).get(jobId) as { status: JobStatus; state_json: string } | undefined;
+      if (!row) throw new JobRepositoryConflict("Job does not exist.");
+      if (row.status !== "FUNDED") throw new JobRepositoryConflict("Only funded jobs can clear a delivery submission.");
+      const current = JSON.parse(row.state_json) as JobRecord;
+      if (current.deliverySubmission?.transactionHash !== transactionHash.toLowerCase())
+        throw new JobRepositoryConflict("The delivery submission does not match the job's pending transaction.");
+      const next = { ...current };
+      delete next.deliverySubmission;
+      const result = this.store.db.prepare(
+        "UPDATE pact_jobs SET state_json=?, updated_at=? WHERE job_id=? AND status='FUNDED' AND terms_hash=?",
+      ).run(JSON.stringify(next), clearedAt, jobId, current.agreement.termsHash);
+      if (Number(result.changes) !== 1)
+        throw new JobRepositoryConflict("Delivery submission cleanup lost its compare-and-set race.");
+      return next;
+    });
+  }
+
   transition(jobId: string, expected: JobStatus, command: JobCommand, evidence?: JobRecord["fundingEvidence"]): JobRecord {
     return this.store.atomic(() => {
       const row = this.store.db.prepare(
