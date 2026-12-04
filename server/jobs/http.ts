@@ -518,7 +518,6 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     });
     if (
       !provider ||
-      provider.status !== "Active" ||
       provider.tokenAddress !== record.agreement.providerAgentId ||
       provider.ownerAccount !== record.agreement.providerOwnerAccount ||
       provider.agentWallet !== record.agreement.providerWallet ||
@@ -632,7 +631,6 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     });
     if (
       !provider ||
-      provider.status !== "Active" ||
       provider.ownerAccount !== record.agreement.providerOwnerAccount ||
       provider.agentWallet !== record.agreement.providerWallet ||
       record.ownerAuthorization?.account !== provider.ownerAccount ||
@@ -681,7 +679,6 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     });
     if (
       !provider ||
-      provider.status !== "Active" ||
       provider.ownerAccount !== record.agreement.providerOwnerAccount ||
       provider.agentWallet !== record.agreement.providerWallet ||
       record.ownerAuthorization?.account !== provider.ownerAccount ||
@@ -723,7 +720,6 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     });
     if (
       !provider ||
-      provider.status !== "Active" ||
       provider.ownerAccount !== record.agreement.providerOwnerAccount ||
       provider.agentWallet !== record.agreement.providerWallet ||
       record.ownerAuthorization?.account !== provider.ownerAccount ||
@@ -1019,7 +1015,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     const principal = await requirePrincipal(c.req.raw);
     const agentId = c.req.param("agentId");
     const agent = await deps.registry.resolve({ tokenAddress: agentId, network: TESTNET });
-    if (!agent || agent.tokenAddress !== agentId || agent.status !== "Active" || agent.ownerAccount !== principal.account)
+    if (!agent || agent.tokenAddress !== agentId || agent.ownerAccount !== principal.account)
       return c.json({ code: "NOT_FOUND", message: "No jobs found for this provider." }, 404);
     const jobs = repository.listForProvider(agentId, safeLimit(c.req.query("limit")));
     c.header("Cache-Control", "no-store");
