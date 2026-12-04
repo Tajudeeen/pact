@@ -83,12 +83,14 @@ function assert(condition: unknown, message: string): asserts condition {
 
 function compareEvidence(
   label: string,
-  verified: { transactionHash: string; blockHash: string; eventHex: string },
-  stored: { transactionHash: string; blockHash: string; eventHex: string },
+  verified: { transactionHash: string; blockHash: string; eventHex: string; receiveName?: string },
+  stored: { transactionHash: string; blockHash: string; eventHex: string; receiveName?: string },
 ) {
   assert(verified.transactionHash.toLowerCase() === stored.transactionHash.toLowerCase(), `${label}: transaction hash mismatch.`);
   assert(verified.blockHash.toLowerCase() === stored.blockHash.toLowerCase(), `${label}: finalized block hash mismatch.`);
   assert(verified.eventHex.toLowerCase() === stored.eventHex.toLowerCase(), `${label}: stored event bytes do not match the finalized chain event.`);
+  if (verified.receiveName || stored.receiveName)
+    assert(verified.receiveName === stored.receiveName, `${label}: contract entrypoint mismatch.`);
 }
 
 async function verifyDeliverable(uri: string, expectedDigest: string) {
