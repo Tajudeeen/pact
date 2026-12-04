@@ -151,7 +151,35 @@ export class SqlJobRepository {
     });
   }
 
-  transition(jobId: string, expected: JobStatus, command: JobCommand): JobRecord {
+  attachFundingSubmission(jobId: string, transactionHash: string, submittedAt: string): JobRecord {
+    if (!/^[0-9a-f]{64}$/i.test(transactionHash))
+      throw new JobRepositoryConflict("A valid Concordium transaction hash is required.");
+    return this.store.atomic(() => {
+      const row = this.store.db.prepare(
+        "SELECT status, state_json FROM pact_jobs WHERE job_id=?",
+      ).get(jobId) as { status: JobStatus; state_json: string } | undefined;
+      if (!row) throw new JobRepositoryConflict("Job does not exist.");
+      if (row.status !== "CREATED") throw new JobRepositoryConflict("Only a created job can attach a funding submission.");
+      const current = JSON.parse(row.state_json) as JobRecord;
+      if (current.fundingSubmission && current.fundingSubmission.transactionHash !== transactionHash.toLowerCase())
+        throw new JobRepositoryConflict("A different funding transaction is already attached to this job.");
+      const next = {
+        ...current,
+        fundingSubmission: current.fundingSubmission ?? {
+          transactionHash: transactionHash.toLowerCase(),
+          submittedAt,
+        },
+      };
+      const result = this.store.db.prepare(
+        "UPDATE pact_jobs SET state_json=?, updated_at=? WHERE job_id=? AND status='CREATED' AND terms_hash=?",
+      ).run(JSON.stringify(next), submittedAt, jobId, current.agreement.termsHash);
+      if (Number(result.changes) !== 1)
+        throw new JobRepositoryConflict("Funding submission attachment lost its compare-and-set race.");
+      return next;
+    });
+  }
+
+  transition(jobId: string, expected: JobStatus, command: JobCommand, evidence?: JobRecord["fundingEvidence"]): JobRecord {
     return this.store.atomic(() => {
       const row = this.store.db.prepare(
         "SELECT status, state_json FROM pact_jobs WHERE job_id = ?",
@@ -162,7 +190,27 @@ export class SqlJobRepository {
       }
 
       const current = JSON.parse(row.state_json) as JobRecord;
+      if (!evidence || !/^[0-9a-f]{64}$/i.test(evidence.transactionHash) || !/^[0-9a-f]{64}$/i.test(evidence.blockHash))
+        throw new JobRepositoryConflict("A finalized, independently verified Concordium transaction is required.");
+      const expectedEntrypoint = command.type === "FUND"
+        ? "pact_escrow.fund"
+        : command.type === "DELIVER"
+          ? "pact_escrow.deliver"
+          : command.type === "RELEASE"
+            ? "pact_escrow.accept"
+            : command.type === "AUTO_RELEASE"
+              ? "pact_escrow.auto_release"
+              : command.type === "REFUND"
+                ? "pact_escrow.refund_undelivered"
+                : "";
+      if (!expectedEntrypoint || evidence.receiveName !== expectedEntrypoint)
+        throw new JobRepositoryConflict("Chain evidence does not match the requested job transition.");
       const next = transitionJob(current, command);
+      const verifiedEvidence = { ...evidence };
+      if (command.type === "FUND") next.fundingEvidence = verifiedEvidence;
+      else if (command.type === "DELIVER") next.deliveryEvidence = verifiedEvidence;
+      else if (command.type === "RELEASE" || command.type === "AUTO_RELEASE") next.settlementEvidence = verifiedEvidence;
+      else if (command.type === "REFUND") next.refundEvidence = verifiedEvidence;
       const result = this.store.db.prepare(
         `UPDATE pact_jobs
          SET status = ?, state_json = ?, updated_at = ?
