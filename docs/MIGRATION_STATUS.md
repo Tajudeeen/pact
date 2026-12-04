@@ -35,10 +35,10 @@ Pact Access and the earlier Somnia/dreamDEX trading product are historical imple
 ## Remaining release work
 
 - [ ] Deploy the reviewed escrow contract to Concordium testnet and configure its address and matching module schema in the Worker.
-- [ ] Implement provider delivery, buyer acceptance, timeout release, and undelivered refund wallet transactions with finalized-event verification.
+- [x] Implement provider delivery, buyer acceptance, timeout release, and undelivered refund wallet transactions with finalized-event and block-time verification.
 - [ ] Add durable chain reconciliation so pending or missed transaction notifications cannot leave job projections stale.
-- [ ] Define a provider-signed delivery receipt bound to job ID, terms hash, output digest, provider agent, and delivery timestamp.
-- [ ] Add portable evidence lookup and independent receipt verification against the provider signature and Concordium contract state/events.
+- [x] Define and verify a provider-owner-signed delivery receipt bound to job ID, terms hash, funding transaction, output digest, provider agent, and HTTPS deliverable URL.
+- [x] Add public portable evidence lookup and an independent CLI verifier for the provider signature, credential snapshot, and finalized Concordium events.
 - [ ] Complete browser-to-chain testing with a real Concordium testnet account and an active CIS-8004 provider.
 - [ ] Verify the deployed frontend and API configuration, then update demo assets and submission claims only after evidence exists.
 
