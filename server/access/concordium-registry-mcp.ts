@@ -55,7 +55,11 @@ async function tokenContract(tokenAddress: string): Promise<{ index: string; sub
     }
     throw new Error("Malformed CIS-2 contract address.");
   };
-  return { index: readUleb(), subindex: readUleb() };
+  const index = readUleb();
+  const subindex = readUleb();
+  if (payload.length - offset !== 8)
+    throw new Error("Malformed CIS-2 token identifier.");
+  return { index, subindex };
 }
 
 
