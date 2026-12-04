@@ -189,6 +189,108 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     });
   });
 
+  app.post("/api/jobs/:jobId/owner-authorization/challenge", async (c) => {
+    if (!deps.auth)
+      return c.json({ code: "OWNER_AUTH_UNAVAILABLE", message: "Concordium signature verification is not configured." }, 503);
+    const principal = await requirePrincipal(c.req.raw);
+    const record = repository.get(c.req.param("jobId"));
+    if (!record || record.status !== "CREATED")
+      return c.json({ code: "JOB_NOT_AUTHORIZABLE", message: "Only a created, unfunded job can be authorized." }, 409);
+    const agent = await deps.registry.resolve({
+      tokenAddress: record.agreement.providerAgentId,
+      network: TESTNET,
+    });
+    if (
+      !agent ||
+      agent.status !== "Active" ||
+      agent.tokenAddress !== record.agreement.providerAgentId ||
+      agent.ownerAccount !== principal.account ||
+      agent.ownerAccount !== record.agreement.providerOwnerAccount ||
+      agent.agentWallet !== record.agreement.providerWallet
+    ) return c.json({ code: "PROVIDER_OWNER_MISMATCH", message: "This account is not the current owner of the provider agent bound to this job." }, 403);
+
+    const issuedAt = now();
+    const expiresAt = issuedAt.getTime() + 90_000;
+    const challengeId = createId().replace(/-/g, "");
+    const message = JSON.stringify({
+      domain: "pact-trustbond-job-owner-authorization",
+      version: 1,
+      network: TESTNET,
+      challengeId,
+      jobId: record.agreement.jobId,
+      buyerAccount: record.agreement.buyerAccount,
+      providerAgentId: record.agreement.providerAgentId,
+      providerOwnerAccount: agent.ownerAccount,
+      providerWallet: agent.agentWallet,
+      termsHash: record.agreement.termsHash,
+      issuedAt: issuedAt.toISOString(),
+      expiresAt: new Date(expiresAt).toISOString(),
+      statement: "Authorize this provider agent to perform only the work described by this Pact job agreement. This signature does not authorize CCD transfers or withdrawals.",
+    });
+    repository.createOwnerChallenge({
+      id: challengeId,
+      jobId: record.agreement.jobId,
+      account: agent.ownerAccount,
+      message,
+      expires: expiresAt,
+    });
+    c.header("Cache-Control", "no-store");
+    return c.json({ challengeId, message, expiresAt: new Date(expiresAt).toISOString() }, 201);
+  });
+
+  app.post("/api/jobs/:jobId/owner-authorization/verify", async (c) => {
+    if (!deps.auth)
+      return c.json({ code: "OWNER_AUTH_UNAVAILABLE", message: "Concordium signature verification is not configured." }, 503);
+    const principal = await requirePrincipal(c.req.raw);
+    const parsed = z.object({
+      challengeId: z.string().regex(/^[a-f0-9]{32}$/),
+      signature: z.unknown().refine((value) => value !== undefined && value !== null),
+    }).strict().safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success)
+      return c.json({ code: "INVALID_INPUT", message: "A valid challenge ID and Concordium signature are required." }, 400);
+    const challenge = repository.getOwnerChallenge(parsed.data.challengeId);
+    const jobId = c.req.param("jobId");
+    if (
+      !challenge ||
+      challenge.job_id !== jobId ||
+      challenge.account !== principal.account ||
+      challenge.consumed !== 0 ||
+      challenge.expires <= now().getTime()
+    ) return c.json({ code: "OWNER_CHALLENGE_EXPIRED", message: "This job authorization request expired or was already used. Request a fresh signature." }, 409);
+
+    const record = repository.get(jobId);
+    if (!record || record.status !== "CREATED")
+      return c.json({ code: "JOB_NOT_AUTHORIZABLE", message: "Only a created, unfunded job can be authorized." }, 409);
+    const agent = await deps.registry.resolve({
+      tokenAddress: record.agreement.providerAgentId,
+      network: TESTNET,
+    });
+    if (
+      !agent ||
+      agent.status !== "Active" ||
+      agent.ownerAccount !== principal.account ||
+      agent.ownerAccount !== record.agreement.providerOwnerAccount ||
+      agent.agentWallet !== record.agreement.providerWallet
+    ) return c.json({ code: "PROVIDER_OWNER_MISMATCH", message: "The provider owner or payout wallet changed after the agreement was created." }, 409);
+
+    const valid = await deps.auth.verifyAccountMessage(principal.account, challenge.message, parsed.data.signature);
+    if (!valid)
+      return c.json({ code: "BAD_OWNER_SIGNATURE", message: "The provider owner signature could not be verified." }, 401);
+    if (!repository.consumeOwnerChallenge(challenge.id, now().getTime()))
+      return c.json({ code: "OWNER_CHALLENGE_USED", message: "This authorization request has already been used." }, 409);
+
+    const authorized = repository.attachOwnerAuthorization(jobId, {
+      account: principal.account,
+      agentId: record.agreement.providerAgentId,
+      providerWallet: record.agreement.providerWallet,
+      termsHash: record.agreement.termsHash,
+      verifiedAt: now().toISOString(),
+      challengeId: challenge.id,
+    });
+    c.header("Cache-Control", "no-store");
+    return c.json({ job: authorized, ownerAuthorized: true });
+  });
+
   app.get("/api/jobs/provider/:agentId", async (c) => {
     const principal = await requirePrincipal(c.req.raw);
     const agentId = c.req.param("agentId");
