@@ -2,7 +2,10 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   ConcordiumWalletProxy,
+  verifyDeliveredSubmission,
   verifyFundedSubmission,
+  verifyRefundedSubmission,
+  verifyReleasedSubmission,
   type ConcordiumSubmissionStatus,
   type FundedEventExpectation,
 } from "../server/jobs/concordium-chain";
@@ -65,6 +68,50 @@ function submission(overrides: Partial<ConcordiumSubmissionStatus> = {}): Concor
     }],
     ...overrides,
   };
+}
+
+function u64le(value: string | number): string {
+  return BigInt(value).toString(16).padStart(16, "0").match(/.{2}/g)!.reverse().join("");
+}
+
+const deliveryDigest = `0x${"12".repeat(32)}`;
+const deliveryDeadlineMs = Date.parse("2026-12-05T12:00:00.000Z");
+const deliveredAtMs = Date.parse("2026-12-04T12:30:00.000Z");
+
+function jobEventSubmission(
+  sender: string,
+  receiveName: string,
+  eventHex: string,
+): ConcordiumSubmissionStatus {
+  return {
+    status: "finalized",
+    outcome: "success",
+    transactionHash: "34".repeat(32),
+    sender,
+    blockHashes: ["56".repeat(32)],
+    trace: [{
+      type: "updated",
+      address: expectation.contract,
+      instigator: { type: "account", address: sender },
+      amount: "0",
+      receiveName,
+      events: [eventHex],
+    }],
+  };
+}
+
+function deliveredEvent() {
+  return `01${sha256(expectation.jobId)}${deliveryDigest.slice(2)}${u64le(deliveredAtMs)}`;
+}
+
+function releasedEvent(automatic: boolean) {
+  const provider = Buffer.from(decodeAccount(expectation.providerAccount)).toString("hex");
+  return `02${sha256(expectation.jobId)}${provider}${u64le(expectation.amountMicroCcd)}${automatic ? "01" : "00"}`;
+}
+
+function refundedEvent() {
+  const buyer = Buffer.from(decodeAccount(expectation.buyerAccount)).toString("hex");
+  return `03${sha256(expectation.jobId)}${buyer}${u64le(expectation.amountMicroCcd)}`;
 }
 
 describe("Concordium escrow funding verification", () => {
@@ -143,6 +190,106 @@ describe("Concordium escrow funding verification", () => {
   it("rejects malformed transaction hashes before querying a proxy", async () => {
     const proxy = new ConcordiumWalletProxy("https://wallet-proxy.testnet.concordium.com", viFetch);
     await expect(proxy.submissionStatus("bad-hash")).rejects.toThrow(/valid Concordium transaction hash/i);
+  });
+});
+
+describe("Concordium escrow delivery and settlement verification", () => {
+  it("accepts a provider-owner delivery event bound to the signed digest and deadline", () => {
+    const result = verifyDeliveredSubmission(
+      jobEventSubmission(expectation.providerOwnerAccount, "pact_escrow.deliver", deliveredEvent()),
+      {
+        jobId: expectation.jobId,
+        outputDigest: deliveryDigest,
+        providerAccount: expectation.providerAccount,
+        providerOwnerAccount: expectation.providerOwnerAccount,
+        senderAccount: expectation.providerOwnerAccount,
+        deliveryDeadlineMs,
+        contract: expectation.contract,
+      },
+    );
+    expect(result.receiveName).toBe("pact_escrow.deliver");
+    expect(result.chainTimestampMs).toBe(deliveredAtMs);
+  });
+
+  it("rejects delivery from an unregistered account or after the deadline", () => {
+    expect(() => verifyDeliveredSubmission(
+      jobEventSubmission(expectation.buyerAccount, "pact_escrow.deliver", deliveredEvent()),
+      {
+        jobId: expectation.jobId,
+        outputDigest: deliveryDigest,
+        providerAccount: expectation.providerAccount,
+        providerOwnerAccount: expectation.providerOwnerAccount,
+        senderAccount: expectation.buyerAccount,
+        deliveryDeadlineMs,
+        contract: expectation.contract,
+      },
+    )).toThrow(/not the registered provider/i);
+
+    const lateEvent = `01${sha256(expectation.jobId)}${deliveryDigest.slice(2)}${u64le(Date.parse("2026-12-06T12:00:00.000Z"))}`;
+    expect(() => verifyDeliveredSubmission(
+      jobEventSubmission(expectation.providerAccount, "pact_escrow.deliver", lateEvent),
+      {
+        jobId: expectation.jobId,
+        outputDigest: deliveryDigest,
+        providerAccount: expectation.providerAccount,
+        providerOwnerAccount: expectation.providerOwnerAccount,
+        senderAccount: expectation.providerAccount,
+        deliveryDeadlineMs,
+        contract: expectation.contract,
+      },
+    )).toThrow(/delivery deadline/i);
+  });
+
+  it("verifies buyer acceptance and acceptance-timeout release as separate contract paths", () => {
+    const accepted = verifyReleasedSubmission(
+      jobEventSubmission(expectation.buyerAccount, "pact_escrow.accept", releasedEvent(false)),
+      {
+        jobId: expectation.jobId,
+        providerAccount: expectation.providerAccount,
+        amountMicroCcd: expectation.amountMicroCcd,
+        senderAccount: expectation.buyerAccount,
+        automatic: false,
+        contract: expectation.contract,
+      },
+    );
+    expect(accepted.receiveName).toBe("pact_escrow.accept");
+
+    const autoReleased = verifyReleasedSubmission(
+      jobEventSubmission(expectation.providerOwnerAccount, "pact_escrow.auto_release", releasedEvent(true)),
+      {
+        jobId: expectation.jobId,
+        providerAccount: expectation.providerAccount,
+        amountMicroCcd: expectation.amountMicroCcd,
+        senderAccount: expectation.providerOwnerAccount,
+        automatic: true,
+        contract: expectation.contract,
+      },
+    );
+    expect(autoReleased.receiveName).toBe("pact_escrow.auto_release");
+  });
+
+  it("verifies an undelivered refund only to the buyer for the exact escrow amount", () => {
+    const refunded = verifyRefundedSubmission(
+      jobEventSubmission(expectation.buyerAccount, "pact_escrow.refund_undelivered", refundedEvent()),
+      {
+        jobId: expectation.jobId,
+        buyerAccount: expectation.buyerAccount,
+        amountMicroCcd: expectation.amountMicroCcd,
+        senderAccount: expectation.buyerAccount,
+        contract: expectation.contract,
+      },
+    );
+    expect(refunded.receiveName).toBe("pact_escrow.refund_undelivered");
+    expect(() => verifyRefundedSubmission(
+      jobEventSubmission(expectation.providerOwnerAccount, "pact_escrow.refund_undelivered", refundedEvent()),
+      {
+        jobId: expectation.jobId,
+        buyerAccount: expectation.buyerAccount,
+        amountMicroCcd: expectation.amountMicroCcd,
+        senderAccount: expectation.providerOwnerAccount,
+        contract: expectation.contract,
+      },
+    )).toThrow(/only the buyer/i);
   });
 });
 
