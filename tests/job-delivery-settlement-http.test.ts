@@ -300,7 +300,6 @@ describe("Pact delivery, settlement, and refund APIs", () => {
         type: "DELIVER",
         at: new Date(deliveredAt).toISOString(),
         outputDigest: digest,
-        transactionRef: deliveryHash,
       }, {
         transactionHash: deliveryHash,
         blockHash: deliveryBlock,
