@@ -15,11 +15,8 @@ CREATED
   └─ buyer funds exact agreement ─> FUNDED
        ├─ provider submits signed delivery ─> DELIVERED
        │    ├─ buyer accepts before deadline ─> RELEASED
-       │    └─ acceptance window expires ─> REFUNDABLE
-       └─ job deadline expires without delivery ─> REFUNDABLE
-
-REFUNDABLE
-  └─ authorized refund call ─> REFUNDED
+       │    └─ acceptance window expires ─> RELEASED
+       └─ job deadline expires without delivery ─> REFUNDED
 ```
 
 A disputed state is intentionally excluded from the first contract unless a real, bounded resolution mechanism is implemented. A state that can freeze funds indefinitely is not acceptable.
@@ -72,7 +69,7 @@ Effects:
 Preconditions:
 - State is DELIVERED.
 - Caller is the buyer.
-- Acceptance is before the acceptance deadline.
+- Acceptance is at or before the acceptance deadline.
 - Provider payout address and amount still match the immutable agreement.
 
 Effects:
@@ -80,11 +77,24 @@ Effects:
 - State becomes RELEASED only if the transfer succeeds.
 - Settlement event includes the job ID and amount.
 
-### Timeout and refund
+### Acceptance timeout release
 
 Preconditions:
-- State is FUNDED and the delivery deadline has passed, or state is DELIVERED and the acceptance window has passed.
-- The corresponding timeout rule in the agreement allows buyer refund.
+- State is DELIVERED.
+- The acceptance window has passed.
+
+Effects:
+- Any account may trigger release.
+- Contract transfers the escrowed amount to the fixed provider payout account.
+- State becomes RELEASED only if the transfer succeeds.
+- The buyer cannot reclaim funds solely by remaining silent.
+
+### Undelivered job refund
+
+Preconditions:
+- State is FUNDED.
+- The delivery deadline has passed without a delivery.
+- Caller is the buyer.
 
 Effects:
 - Contract transfers the escrowed amount back to the buyer.
@@ -119,8 +129,10 @@ x402 is a payment request and payment proof/settlement protocol. It does not by 
 - Buyer acceptance before delivery fails.
 - Non-buyer acceptance fails.
 - Acceptance after deadline fails.
-- Timeout refund before deadline fails.
-- Timeout refund after deadline succeeds exactly once.
+- Acceptance-timeout release before deadline fails.
+- Acceptance-timeout release after deadline pays the fixed provider exactly once.
+- Undelivered-job refund before deadline fails.
+- Undelivered-job refund after deadline returns funds to the buyer exactly once.
 - Transfer failure does not advance state.
 - Released/refunded jobs cannot transition again.
 - Contract balance covers all open escrow liabilities.
@@ -128,3 +140,10 @@ x402 is a payment request and payment proof/settlement protocol. It does not by 
 ## Release gate
 
 Do not call escrow complete until the contract compiles, unit tests pass, deployment address is recorded, testnet transactions prove each terminal path, and a third party can inspect the contract state and transaction history.
+
+
+## Implementation checkpoint
+
+A first Rust contract crate now exists at `contracts/pact-escrow`. It accepts native CCD funding, stores each job in a state map, authorizes delivery from the fixed provider account, releases funds on buyer acceptance or acceptance timeout, and refunds undelivered jobs to the buyer after the delivery deadline. It emits off-chain events and exposes a read-only job view.
+
+The module has not yet passed a Rust/Wasm build or Concordium integration tests. A dedicated GitHub Actions workflow now builds the Wasm module. Do not deploy or call this production-ready until that workflow passes and the contract has integration tests covering authorization, duplicate funding, exact transfer amounts, timeout boundaries, failed transfers, and terminal-state replay.
