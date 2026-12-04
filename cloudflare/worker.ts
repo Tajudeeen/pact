@@ -6,6 +6,7 @@ import { DurableSqlDatabase } from "./sqlite";
 import { PactService } from "../server/service";
 import { createApp } from "../server/app";
 import { ConcordiumJobAuth } from "../server/jobs/auth";
+import { ConcordiumWalletProxy } from "../server/jobs/concordium-chain";
 import { ConcordiumMcpAgentResolver } from "../server/access/concordium-registry-mcp";
 // @ts-ignore The JS module is shared with the separately bundled Pact Access Worker.
 import { fetchConcordiumAccountInfo, verifyConcordiumMessageSignature } from "./access-api";
@@ -36,6 +37,7 @@ export class PactLane extends DurableObject<Cloudflare.Env> {
   private store: RecordStore;
   private jobAuth: ConcordiumJobAuth;
   private jobRegistry: ConcordiumMcpAgentResolver;
+  private jobChain: ConcordiumWalletProxy;
   private service?: PactService;
   private venue: DreamDex | null = null;
   private queue: Promise<void> = Promise.resolve();
@@ -51,6 +53,9 @@ export class PactLane extends DurableObject<Cloudflare.Env> {
     this.jobRegistry = new ConcordiumMcpAgentResolver({
       registryId: `contract:${registryIndex}/${registrySubindex}`,
     });
+    this.jobChain = new ConcordiumWalletProxy(
+      env.PACT_CONCORDIUM_WALLET_PROXY_URL || "https://wallet-proxy.testnet.concordium.com",
+    );
     this.jobAuth = new ConcordiumJobAuth(
       this.store,
       {
@@ -149,6 +154,14 @@ export class PactLane extends DurableObject<Cloudflare.Env> {
           auth: this.jobAuth,
           registry: this.jobRegistry,
           origin: this.env.PACT_ORIGIN,
+          chain: this.jobChain,
+          escrow: {
+            contract: {
+              index: this.env.PACT_ESCROW_CONTRACT_INDEX,
+              subindex: this.env.PACT_ESCROW_CONTRACT_SUBINDEX || "0",
+            },
+            schemaBase64: this.env.PACT_ESCROW_SCHEMA_BASE64,
+          },
         },
       );
       try {
