@@ -10,6 +10,7 @@ import { ConcordiumJobAuth, JobAuthError } from "./auth";
 import {
   verifyDeliveredSubmission,
   verifyFundedSubmission,
+  type ConcordiumBlockInfo,
   type ConcordiumContractAddress,
   type ConcordiumSubmissionStatus,
 } from "./concordium-chain";
@@ -37,6 +38,7 @@ export interface JobHttpDependencies {
   chain?: {
     submissionStatus(transactionHash: string): Promise<ConcordiumSubmissionStatus>;
     genesisHash?(): Promise<string>;
+    blockInfo?(blockHash: string): Promise<ConcordiumBlockInfo>;
   };
 }
 
