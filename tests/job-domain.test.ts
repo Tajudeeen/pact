@@ -55,7 +55,7 @@ describe("job agreement", () => {
 });
 
 describe("job state machine", () => {
-  it("requires funding before delivery and acceptance before manual release", () => {
+  it("requires funding before delivery and atomically releases on buyer acceptance", () => {
     const job = newJob();
     expect(() => transitionJob(job, {
       type: "DELIVER",
@@ -73,23 +73,13 @@ describe("job state machine", () => {
       at: "2026-12-04T12:00:00.000Z",
       outputDigest: `0x${"a".repeat(64)}`,
     });
-    expect(() => transitionJob(delivered, {
-      type: "RELEASE",
-      at: "2026-12-04T12:01:00.000Z",
-      transactionRef: "release-tx-0001",
-    })).toThrow(JobTransitionError);
-
-    const accepted = transitionJob(delivered, {
-      type: "ACCEPT",
-      at: "2026-12-04T12:30:00.000Z",
-    });
-    const released = transitionJob(accepted, {
+    const released = transitionJob(delivered, {
       type: "RELEASE",
       at: "2026-12-04T12:31:00.000Z",
       transactionRef: "release-tx-0001",
     });
     expect(released.status).toBe("RELEASED");
-    expect(released.events.map((event) => event.to)).toEqual(["FUNDED", "DELIVERED", "ACCEPTED", "RELEASED"]);
+    expect(released.events.map((event) => event.to)).toEqual(["FUNDED", "DELIVERED", "RELEASED"]);
   });
 
   it("supports automatic release only after the acceptance window", () => {
@@ -117,21 +107,18 @@ describe("job state machine", () => {
     expect(released.events[2]?.type).toBe("AUTO_RELEASED");
   });
 
-  it("allows refund only after the delivery deadline and through a refundable state", () => {
+  it("allows refund directly from funded state after the delivery deadline", () => {
     const funded = transitionJob(newJob(), {
       type: "FUND",
       at: "2026-12-04T10:10:00.000Z",
       transactionRef: "funding-tx-0001",
     });
     expect(() => transitionJob(funded, {
-      type: "MARK_REFUNDABLE",
+      type: "REFUND",
       at: "2026-12-04T12:00:00.000Z",
+      transactionRef: "refund-too-early",
     })).toThrow(/deadline has not passed/i);
-    const refundable = transitionJob(funded, {
-      type: "MARK_REFUNDABLE",
-      at: "2026-12-05T10:00:01.000Z",
-    });
-    const refunded = transitionJob(refundable, {
+    const refunded = transitionJob(funded, {
       type: "REFUND",
       at: "2026-12-05T10:01:00.000Z",
       transactionRef: "refund-tx-0001",
