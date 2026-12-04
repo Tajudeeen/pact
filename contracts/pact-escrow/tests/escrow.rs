@@ -246,7 +246,7 @@ fn auto_release_is_blocked_until_acceptance_window_expires() {
     .is_err());
 
     f.chain
-        .tick_block_time(std::time::Duration::from_millis(60_001))
+        .tick_block_time(Duration::from_millis(60_001))
         .expect("advance chain time");
     update(
         &mut f.chain,
@@ -276,7 +276,7 @@ fn only_buyer_can_refund_undelivered_job_after_deadline() {
 
     let params = JobParams { job_id: JOB_ID };
     f.chain
-        .tick_block_time(std::time::Duration::from_millis(2_001))
+        .tick_block_time(Duration::from_millis(2_001))
         .expect("advance beyond delivery deadline");
 
     assert!(update(
