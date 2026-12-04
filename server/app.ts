@@ -12,6 +12,7 @@ import type { MarketBoard } from "../src/core/markets";
 import { RELEASE } from "./release";
 import { NetworkCheckError } from "./dreamdex";
 import type { PactAccessHttpApp } from "./access/http";
+import { createJobHttpRoutes, type JobHttpDependencies } from "./jobs/http";
 const id = z.string().min(1).max(150);
 export function createApp(
   service: PactService,
@@ -113,7 +114,7 @@ export function createApp(
       );
     await next();
   });
-  if (pactAccess) app.route("/", pactAccess.app);
+  if (pactAccess) app.route("/", pactAccess.app);\n  if (jobApi) app.route("/", createJobHttpRoutes({ store: service.store, ...jobApi }));
   const requireUser = (owner: string | undefined) => {
     if (!owner) throw new Fault("SIGN_IN_REQUIRED", "Sign in first.", 401);
     return owner;
