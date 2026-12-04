@@ -121,18 +121,17 @@ export class SqlJobRepository {
       ? Math.max(1, Math.min(200, Math.trunc(limit)))
       : 50;
     const rows = this.store.db.prepare(
-      "SELECT state_json FROM pact_jobs WHERE status IN ('CREATED', 'FUNDED', 'DELIVERED') ORDER BY updated_at ASC LIMIT ?",
+      `SELECT state_json FROM pact_jobs
+       WHERE status IN ('CREATED', 'FUNDED', 'DELIVERED')
+         AND (
+           json_extract(state_json, '$.fundingSubmission') IS NOT NULL OR
+           json_extract(state_json, '$.deliverySubmission') IS NOT NULL OR
+           json_extract(state_json, '$.settlementSubmission') IS NOT NULL OR
+           json_extract(state_json, '$.refundSubmission') IS NOT NULL
+         )
+       ORDER BY updated_at ASC LIMIT ?`,
     ).all(safeLimit) as { state_json: string }[];
-    return rows
-      .map((row) => JSON.parse(row.state_json) as JobRecord)
-      .filter((record) =>
-        Boolean(
-          record.fundingSubmission ||
-          record.deliverySubmission ||
-          record.settlementSubmission ||
-          record.refundSubmission
-        )
-      );
+    return rows.map((row) => JSON.parse(row.state_json) as JobRecord);
   }
 
   private list(column: "buyer_account" | "provider_agent_id", value: string, limit: number): JobRecord[] {
