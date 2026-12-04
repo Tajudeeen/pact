@@ -8,6 +8,16 @@ const COOKIE = "pact_ccd_session";
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const validAccount = (value: string) => /^[1-9A-HJ-NP-Za-km-z]{45,55}$/.test(value);
 
+export interface ConcordiumAccountInfoSnapshot {
+  accountAddress: string;
+  accountThreshold: number;
+  credentials: Array<{
+    index: number;
+    threshold: number;
+    keys: Array<{ index: number; publicKey: string }>;
+  }>;
+}
+
 export class ConcordiumJobAuth implements JobPrincipalResolver {
   constructor(
     private readonly store: RecordStore,
@@ -88,6 +98,53 @@ export class ConcordiumJobAuth implements JobPrincipalResolver {
     } catch {
       return false;
     }
+  }
+
+  async verifyAccountMessageWithSnapshot(
+    account: string,
+    message: string,
+    signature: unknown,
+  ): Promise<{ valid: boolean; snapshot?: ConcordiumAccountInfoSnapshot }> {
+    if (!validAccount(account) || message.length < 1 || message.length > 8000)
+      return { valid: false };
+    let accountInfo: unknown;
+    try {
+      accountInfo = await this.accounts.getAccountInfo(account, TESTNET);
+    } catch {
+      throw new JobAuthError("CONCORDIUM_UNAVAILABLE", "Concordium account verification is temporarily unavailable.");
+    }
+    let valid = false;
+    try {
+      valid = await this.signatures.verifyMessageSignature(message, signature, accountInfo);
+    } catch {
+      valid = false;
+    }
+    if (!valid) return { valid: false };
+    const info = accountInfo as {
+      accountAddress?: Uint8Array;
+      accountThreshold?: number;
+      credentials?: Map<number, { threshold: number; keys: Map<number, Uint8Array> }>;
+    };
+    if (
+      !(info.accountAddress instanceof Uint8Array) ||
+      info.accountAddress.length !== 32 ||
+      !Number.isInteger(info.accountThreshold) ||
+      !info.credentials ||
+      typeof info.credentials.entries !== "function"
+    ) throw new JobAuthError("INVALID_ACCOUNT_INFO", "Concordium returned an unsupported account credential snapshot.");
+    const snapshot: ConcordiumAccountInfoSnapshot = {
+      accountAddress: Buffer.from(info.accountAddress).toString("hex"),
+      accountThreshold: info.accountThreshold!,
+      credentials: Array.from(info.credentials.entries()).map(([index, credential]) => ({
+        index,
+        threshold: credential.threshold,
+        keys: Array.from(credential.keys.entries()).map(([keyIndex, publicKey]) => ({
+          index: keyIndex,
+          publicKey: Buffer.from(publicKey).toString("hex"),
+        })),
+      })),
+    };
+    return { valid: true, snapshot };
   }
 
   async resolve(request: Request): Promise<JobPrincipal | null> {
