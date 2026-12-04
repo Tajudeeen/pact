@@ -148,7 +148,10 @@ export class ConcordiumMcpAgentResolver implements Cis8004AgentResolver {
       return null;
 
     const contract = await tokenContract(input.tokenAddress);
-    const [trustedIndex, trustedSubindex] = this.options.registryId.split(",");
+    const registryMatch = this.options.registryId.match(/(?:^|\/)contract:(\d+)(?:\/(\d+))?$/);
+    if (!registryMatch) throw new Error("The trusted CIS-8004 registry identifier must end in /contract:<index>[/<subindex>].");
+    const trustedIndex = registryMatch[1];
+    const trustedSubindex = registryMatch[2] ?? "0";
     if (contract.index !== trustedIndex || contract.subindex !== trustedSubindex)
       return null;
 
