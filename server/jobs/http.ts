@@ -431,9 +431,17 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       return c.json({ code: "FUNDING_TRANSACTION_REJECTED", message: "Concordium finalized this funding transaction as rejected. You can submit a corrected transaction." }, 422);
     }
 
+    if (
+      status.transactionHash &&
+      status.transactionHash.toLowerCase() !== parsed.data.transactionHash.toLowerCase()
+    ) return c.json({ code: "TRANSACTION_HASH_MISMATCH", message: "The Wallet Proxy returned a different transaction hash." }, 422);
+
     let verified;
     try {
-      verified = verifyFundedSubmission(status, {
+      verified = verifyFundedSubmission({
+        ...status,
+        transactionHash: parsed.data.transactionHash.toLowerCase(),
+      }, {
         jobId: record.agreement.jobId,
         termsHash: record.agreement.termsHash,
         providerAgentId: record.agreement.providerAgentId,
