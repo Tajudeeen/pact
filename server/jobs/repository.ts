@@ -1,5 +1,6 @@
 import type { RecordStore } from "../records";
 import {
+  createJobAgreement,
   transitionJob,
   type JobAgreement,
   type JobCommand,
@@ -43,8 +44,13 @@ export class SqlJobRepository {
   }
 
   create(agreement: JobAgreement): JobRecord {
+    const { termsHash, ...terms } = agreement;
+    const validatedAgreement = createJobAgreement(terms);
+    if (validatedAgreement.termsHash !== termsHash) {
+      throw new JobRepositoryConflict("Job agreement terms hash does not match its canonical terms.");
+    }
     const record: JobRecord = {
-      agreement,
+      agreement: validatedAgreement,
       status: "CREATED",
       createdAt: agreement.createdAt,
       events: [],
@@ -84,7 +90,9 @@ export class SqlJobRepository {
   }
 
   private list(column: "buyer_account" | "provider_agent_id", value: string, limit: number): JobRecord[] {
-    const safeLimit = Math.max(1, Math.min(100, Math.trunc(limit)));
+    const safeLimit = Number.isFinite(limit)
+      ? Math.max(1, Math.min(100, Math.trunc(limit)))
+      : 50;
     const rows = this.store.db.prepare(
       `SELECT state_json FROM pact_jobs WHERE ${column} = ? ORDER BY created_at DESC LIMIT ?`,
     ).all(value, safeLimit) as { state_json: string }[];
