@@ -6,18 +6,18 @@ import type {
 } from "./contracts";
 import { accessAccountProofMessage } from "./message";
 
-export interface ConcordiumAccountInfoReader {
+export interface ConcordiumAccountInfoReader<AccountInfo = unknown> {
   getAccountInfo(
     accountAddress: string,
     network: AccessContext["network"],
-  ): Promise<unknown>;
+  ): Promise<AccountInfo>;
 }
 
-export interface ConcordiumMessageSignatureChecker {
+export interface ConcordiumMessageSignatureChecker<AccountInfo = unknown> {
   verifyMessageSignature(
     message: string,
     signature: unknown,
-    accountInfo: unknown,
+    accountInfo: AccountInfo,
   ): boolean | Promise<boolean>;
 }
 

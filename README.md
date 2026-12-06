@@ -45,46 +45,11 @@ The existing codebase already contains a substantial Concordium identity foundat
 
 The owner signature proves control of the Concordium account key associated with the current registry owner. It does **not** prove age, nationality, uniqueness, or any other personal identity attribute. It is not a zero-knowledge human-identity proof.
 
-## Honest implementation status
+## Implementation status
 
-The public landing page and workspace now present the agent-work trust and conditional-settlement product. Pact Access and the earlier trading system remain historical code, not current user journeys.
+The workspace includes CIS-8004 lookup, Concordium wallet sign-in, private buyer and provider job views, and job-bound provider authorization. The escrow code supports funding, delivery, acceptance, timeout release and undelivered refunds. A configured Concordium testnet contract and matching module schema enable wallet submission. The backend advances state from verified finalized transactions and emits portable delivery or refund evidence.
 
-**Existing foundation**
-- Frontend and operational workspace.
-- Concordium registry and owner-verification backend.
-- x402 facilitator source and buyer-agent example.
-- Tests and operational documentation for the previous proof-gated resource flow.
-
-**Implemented in the current API branch**
-- Authenticated Concordium login challenges with five-minute expiry, fresh account credentials, signature verification, one-time challenge consumption, and hashed session tokens.
-- Job creation and private job reads backed by Durable Object SQLite through the shared `RecordStore`.
-- Buyer identity is taken from the authenticated session. Provider owner and payout wallet are resolved from the trusted CIS-8004 registry, and the token address is checked against the configured registry contract tuple.
-- Job API routes are mounted in the main Cloudflare Worker. Registry lookup uses Concordium's hosted Agent Registry MCP service. Account credentials and signatures reuse the existing Worker-compatible gRPC-Web verification implementation.
-
-**Implemented in the current job workflow**
-- Concordium Wallet for Web login with a short-lived challenge verified server-side against fresh account credentials.
-- Buyer creates fixed-price job agreements against an active CIS-8004 provider. Buyer identity comes from the authenticated account, while provider owner and payout wallet come from the trusted registry.
-- Provider owner loads their agent's inbox and signs a one-time message bound to the exact job ID, buyer, agent, payout wallet, network, terms hash, and expiry. The API rechecks registry ownership and rejects replayed challenges.
-- The UI labels agreements as created and explicitly avoids claiming escrow funding or settlement.
-
-**Implemented in the escrow integration branch**
-- Native-CCD escrow contract with exact funding, provider delivery, buyer acceptance release, acceptance-timeout release, undelivered refund, and read-only job state.
-- The contract stores the registered provider payout account and the job-bound provider owner account. Pact verifies the live CIS-8004 owner binding before funding.
-- Concordium entrypoint integration tests and schema-embedded Wasm build are part of the dedicated escrow workflow.
-- Buyer funding parameters are prepared from the immutable agreement. The browser wallet is checked against the testnet genesis hash before the transaction is submitted.
-- The backend verifies the finalized Concordium funding transaction, exact contract address, buyer, amount, job commitment, terms hash, provider-agent commitment, provider wallet, provider owner, and `Funded` event before advancing the job.
-- Repository lifecycle transitions require verified chain evidence. A submitted transaction hash alone cannot mark a job funded.
-
-**Still required before calling the product complete**
-- Deploy the reviewed escrow module to Concordium testnet and configure its contract address and extracted module schema.
-- Connect provider delivery, buyer acceptance, timeout release, and undelivered refund to real wallet transactions and finalized contract events.
-- Define provider-signed delivery receipts and an independent evidence-verification path.
-- Add durable reconciliation so jobs recover their verified state after a browser closes or a webhook/poll is missed.
-- Complete end-to-end browser testing with a real Concordium testnet account and an active CIS-8004 provider.
-
-The buyer funding integration remains disabled until the testnet contract address and matching schema are configured. No live escrow deployment or settlement is claimed. The first release is testnet-only and must fail closed if Concordium or the registry service is unavailable.
-
-Until those pieces are implemented and tested, Pact does not claim to provide live escrow, automatic arbitration, slashing, or portable reputation. Existing access-gateway endpoints are not evidence of those capabilities.
+The checked-in runtime leaves escrow disabled. A full live run requires a deployed testnet contract, a funded testnet buyer, and control of an active CIS-8004 provider owner and payout binding. See the [release status](docs/RELEASE_STATUS.md) for the current verification gates.
 
 ## First release scope
 
@@ -114,13 +79,13 @@ On-chain contract state is authoritative for escrow balances and settlement. Bac
 
 The Pact Durable Object alarm also reconciles pending escrow submissions. It polls Concordium for funding, delivery, settlement, and refund transactions, checks the returned transaction hash and exact contract event, and advances the job projection only after the referenced block is finalized. Received or committed transactions remain pending. A finalized rejection clears only the matching pending submission so the relevant action can be retried.
 
-This recovery path covers delayed or missed client confirmation requests. It does not replace independent testnet verification of the deployed contract and each lifecycle path.
+This recovery path covers delayed finality after Pact records a transaction reference. If the server never receives the reference, use the wallet history to recover it before retrying the action. It does not replace independent testnet verification of the deployed contract and each lifecycle path.
 
 ## Portable job evidence
 
 After a provider-signed delivery receipt and finalized delivery transaction exist, Pact exposes a shareable evidence bundle at `GET /api/evidence/:jobId`. Refunded jobs expose their funding and refund evidence through the same route.
 
-Save the JSON response and verify it independently:
+Save the JSON response and check its chain references. Set `PACT_ESCROW_CONTRACT_INDEX` and, if needed, `PACT_ESCROW_CONTRACT_SUBINDEX` from an independently trusted deployment record to verify the expected contract identity. The CLI checks delivery signatures against the included credential snapshot. Historical credential provenance requires separate verification.
 
 ```bash
 pnpm verify:evidence ./pact-evidence.json
@@ -136,8 +101,10 @@ The evidence bundle contains public Concordium account addresses, transaction re
 
 ## Development
 
+Use Node.js 24.13 or newer and pnpm 11.25.0. Install Rust with the `wasm32v1-none` target and `cargo-concordium` for the contract checks. The local Worker serves the built app on port 8788. Use the Vite server on port 5173 to exercise browser writes with the default configured origin.
+
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 
 # terminal 1: Pact Worker API
 pnpm dev
@@ -149,17 +116,26 @@ pnpm dev:web
 pnpm typecheck
 pnpm test
 pnpm build
+pnpm check:cloudflare
+pnpm build:cloudflare
 
 # contract integration tests and Wasm build
 cd contracts/pact-escrow
+mkdir -p concordium-out
 cargo concordium test --out ./concordium-out/pact_escrow.wasm.v1
+cargo concordium build --out ./concordium-out/pact_escrow.wasm.v1
 ```
 
 The root suite still includes regression tests for reusable legacy adapters alongside job-domain, API, and repository tests. The escrow workflow runs Concordium entrypoint integration tests and builds the Wasm module. Check its CI result before describing those tests as passing.
 
 ## Documentation
 
-- [New product specification](docs/TRUSTBOND_PRODUCT_SPEC.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Judge guide](docs/JUDGE_GUIDE.md)
+- [Demo script](docs/DEMO_SCRIPT.md)
+- [Engineering audit](docs/ENGINEERING_AUDIT.md)
+- [Test report](docs/TEST_REPORT.md)
+- [Product specification](docs/TRUSTBOND_PRODUCT_SPEC.md)
 - [Escrow and settlement design](docs/ESCROW_DESIGN.md)
 - [Current implementation and migration status](docs/MIGRATION_STATUS.md)
 - [Security policy](SECURITY.md)

@@ -137,6 +137,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
 
     app.get("/api/jobs/auth/session", async (c) => {
       const principal = await deps.auth!.resolve(c.req.raw);
+      c.header("Cache-Control", "no-store");
       return c.json({ authenticated: Boolean(principal), account: principal?.account ?? null });
     });
 
@@ -149,12 +150,17 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
   }
 
   app.get("/api/jobs/escrow/config", async (c) => {
-    const genesisHash = await deps.chain?.genesisHash?.().catch(() => null) ?? null;
+    const escrow = deps.escrow;
+    const configured = Boolean(escrow && /^\d+$/.test(escrow.contract.index) &&
+      /^\d+$/.test(escrow.contract.subindex) && escrow.schemaBase64.trim());
+    const genesisHash = configured
+      ? await deps.chain?.genesisHash?.().catch(() => null) ?? null
+      : null;
     c.header("Cache-Control", "no-store");
     return c.json({
       network: "concordium-testnet",
       asset: "CCD",
-      configured: Boolean(deps.escrow?.contract.index && deps.escrow?.schemaBase64 && genesisHash),
+      configured: Boolean(configured && genesisHash),
       contract: deps.escrow?.contract.index
         ? deps.escrow.contract
         : null,
@@ -172,6 +178,34 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     const parsed = createJobBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success)
       return c.json({ code: "INVALID_INPUT", message: parsed.error.issues[0]?.message ?? "Invalid job details." }, 400);
+
+    const idempotencyKey = c.req.header("Idempotency-Key");
+    if (idempotencyKey !== undefined && !/^[a-zA-Z0-9_-]{16,128}$/.test(idempotencyKey))
+      return c.json({ code: "INVALID_IDEMPOTENCY_KEY", message: "Enter a valid job request key." }, 400);
+
+    const terms = {
+      ...parsed.data,
+      fundingDeadline: new Date(parsed.data.fundingDeadline).toISOString(),
+      deliveryDeadline: new Date(parsed.data.deliveryDeadline).toISOString(),
+    };
+    const jobId = idempotencyKey
+      ? `job_${sha256Hex(JSON.stringify([principal.account, idempotencyKey])).slice(0, 32)}`
+      : `job_${createId().replace(/-/g, "")}`;
+    const replay = () => {
+      const existing = repository.get(jobId);
+      if (!existing) return null;
+      if (existing.agreement.buyerAccount !== principal.account ||
+          !Object.entries(terms).every(([key, value]) =>
+            existing.agreement[key as keyof typeof terms] === value))
+        return c.json({ code: "IDEMPOTENCY_CONFLICT", message: "This request key already belongs to a different agreement." }, 409);
+      c.header("Cache-Control", "no-store");
+      return c.json({ job: existing }, 200);
+    };
+
+    if (idempotencyKey) {
+      const existing = replay();
+      if (existing) return existing;
+    }
 
     const provider = await deps.registry.resolve({
       tokenAddress: parsed.data.providerAgentId,
@@ -193,23 +227,24 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     const createdAt = now();
     if (!Number.isFinite(createdAt.getTime()))
       throw new JobHttpError(503, "CLOCK_UNAVAILABLE", "The server clock is unavailable.");
-    const jobId = `job_${createId().replace(/-/g, "")}`;
     const agreement = createJobAgreement({
+      ...terms,
       jobId,
       buyerAccount: principal.account,
-      providerAgentId: provider.tokenAddress,
       providerOwnerAccount: provider.ownerAccount,
       providerWallet: provider.agentWallet,
-      serviceDescription: parsed.data.serviceDescription,
-      amountAtomic: parsed.data.amountAtomic,
       asset: "CCD",
       network: "concordium-testnet",
       createdAt: createdAt.toISOString(),
-      fundingDeadline: new Date(parsed.data.fundingDeadline).toISOString(),
-      deliveryDeadline: new Date(parsed.data.deliveryDeadline).toISOString(),
-      acceptanceWindowSeconds: parsed.data.acceptanceWindowSeconds,
     });
-    const record = repository.create(agreement);
+    let record;
+    try {
+      record = repository.create(agreement);
+    } catch (error) {
+      const existing = idempotencyKey ? replay() : null;
+      if (existing) return existing;
+      throw error;
+    }
     c.header("Cache-Control", "no-store");
     return c.json({ job: record }, 201);
   });

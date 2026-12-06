@@ -1,0 +1,83 @@
+// Start the built frontend with vite preview before running this script.
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { chromium } from "playwright-core";
+
+const origin = process.env.PACT_BROWSER_URL ?? "http://127.0.0.1:4173";
+const output = "test-results/browser-smoke";
+const token = "123456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+const browser = await chromium.launch({
+  executablePath: process.env.PACT_CHROMIUM_PATH || undefined,
+});
+await mkdir(output, { recursive: true });
+
+try {
+  for (const [name, width, height] of [
+    ["desktop", 1440, 900],
+    ["tablet", 768, 1024],
+    ["mobile", 390, 844],
+  ]) {
+    const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    let registryUnavailable = true;
+    await page.route("**/api/**", (route) => {
+      switch (new URL(route.request().url()).pathname) {
+        case "/api/health":
+          return route.fulfill({ json: { status: "ok", storage: "ready" } });
+        case "/api/jobs/auth/session":
+          return route.fulfill({ json: { authenticated: false, account: null } });
+        case "/api/jobs/escrow/config":
+          return route.fulfill({ json: { configured: false, genesisHash: null } });
+        case `/api/agents/${token}`:
+          return registryUnavailable
+            ? route.fulfill({ status: 503, json: { message: "Registry temporarily unavailable." } })
+            : route.fulfill({ json: { agent: { tokenAddress: token, status: "active" } } });
+        default:
+          return route.fulfill({ status: 404, json: { code: "UNKNOWN_TEST_ROUTE" } });
+      }
+    });
+
+    await page.goto(origin);
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    await page.screenshot({ path: `${output}/${name}-landing.png` });
+    await page.getByRole("main").getByRole("link", { name: "Open workspace" }).first().click();
+    await page.waitForURL("**/app/overview");
+    const nav = page.getByRole("navigation", { name: "Workspace navigation" });
+    const trigger = page.getByRole("button", { name: "Open navigation" });
+    if (name === "mobile") {
+      assert.equal(await nav.isVisible(), false);
+      await trigger.click();
+      await nav.waitFor();
+      await page.keyboard.press("Escape");
+      await nav.waitFor({ state: "hidden" });
+      assert.equal(await trigger.evaluate((button) => button === document.activeElement), true);
+      await trigger.click();
+    }
+    await nav.getByRole("link", { name: "Jobs" }).click();
+    await page.getByRole("heading", { name: "Connect to view your jobs" }).waitFor();
+    await page.getByRole("button", { name: "Connect wallet" }).click();
+    await page.getByText(/Wallet for Web was not detected/).waitFor();
+    await page.reload();
+    await page.getByRole("heading", { name: "Connect to view your jobs" }).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.screenshot({ path: `${output}/${name}-jobs.png` });
+
+    if (name === "mobile") await trigger.click();
+    await nav.getByRole("link", { name: "Provider agents" }).click();
+    await page.getByLabel("CIS-8004 token address").fill(token);
+    await page.getByRole("button", { name: "Inspect agent" }).click();
+    await page.getByRole("alert").getByText("Registry temporarily unavailable.").waitFor();
+    registryUnavailable = false;
+    await page.getByRole("button", { name: "Inspect agent" }).click();
+    await page.getByText("Trusted registry response").waitFor();
+    if (name === "mobile") await trigger.click();
+    await nav.getByRole("link", { name: "Build evidence" }).click();
+    await page.getByRole("heading", { name: "Build evidence" }).waitFor();
+    assert.deepEqual(errors, []);
+    console.log(`PASS ${name} ${width}×${height}: navigation, wallet unavailable, refresh, registry retry, evidence route`);
+    await page.close();
+  }
+} finally {
+  await browser.close();
+}

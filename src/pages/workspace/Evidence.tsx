@@ -16,12 +16,12 @@ const commands: Command[] = [
   },
   {
     label: "Local API health",
-    command: "curl -s http://localhost:8787/api/health",
+    command: "curl -s http://localhost:8788/api/health",
     proves: "Checks that the local Pact API responds. It does not prove job authorization or on-chain settlement.",
   },
   {
     label: "Authenticated buyer jobs",
-    command: "curl -s -b cookies.txt http://localhost:8787/api/jobs",
+    command: "curl -s -b cookies.txt http://localhost:8788/api/jobs",
     proves: "Reads the authenticated buyer's job records. A stored agreement is not proof that escrow was funded.",
   },
 ];
@@ -31,15 +31,13 @@ const verified: Array<[string, string]> = [
   ["Concordium signature verifier", "Server-side verification now checks a one-time provider-owner signature bound to the exact job ID, buyer, provider agent, current payout wallet, network, terms hash, and expiry."],
   ["Job agreement domain", "Validates fixed-price job terms and creates a canonical SHA-256 terms hash."],
   ["Job persistence and API", "SQL persistence and authenticated buyer/provider-scoped job reads are implemented. API records do not control escrow balances."],
+  ["Portable work evidence", "Jobs with verified delivery or refund evidence expose a public JSON bundle. The evidence CLI checks its chain references independently."],
   ["Rust escrow contract", "A first-pass native-CCD Concordium contract implements funding, provider delivery, buyer acceptance, timeout release, refund, events, and a read-only view."],
 ];
 
 const gaps: Array<[string, string]> = [
-  ["Contract CI verification", "PR #20 adds Concordium entrypoint tests. The workflow result must be checked before this is marked verified."],
-  ["Testnet contract deployment", "No deployed escrow address or module reference is published."],
-  ["Live settlement", "No independently verified testnet funding, delivery, acceptance, timeout release, or refund transaction is claimed."],
-  ["Portable delivery receipt", "Provider-signed receipt format, digest verification, and independent evidence lookup remain outstanding."],
-  ["Escrow browser actions", "The browser can create agreements and verify provider-owner authorization. Wallet-funded escrow calls, delivery, acceptance, timeout release, and refunds are not wired to the deployed contract."],
+  ["Testnet deployment", "The checked-in environment needs an escrow contract address and matching module schema before wallet transactions are enabled."],
+  ["Live settlement", "A live testnet run needs finalized funding, delivery, release and refund evidence from the deployed contract."],
 ];
 
 export function Evidence() {

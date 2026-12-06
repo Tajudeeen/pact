@@ -32,6 +32,6 @@ describe("Pact agent-work routes", () => {
 
   it("keeps unknown public routes on the public homepage", async () => {
     render(<MemoryRouter initialEntries={["/unknown"]}><App /></MemoryRouter>);
-    expect(await screen.findByRole("heading", { name: /agents can do the work/i })).toBeDefined();
+    expect(await screen.findByRole("heading", { name: /verifiable deals/i, level: 1 })).toBeDefined();
   });
 });

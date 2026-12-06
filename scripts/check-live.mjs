@@ -1,5 +1,4 @@
-// Read-only release smoke. Verifies that Tokyo execution is configured and that
-// every required public chain-read stage succeeds. Never signs or sends a trade.
+// Read-only smoke checks for the Concordium job API and durable storage.
 import { mkdirSync, writeFileSync } from "node:fs";
 
 const origin =
@@ -12,29 +11,27 @@ const tasks = [
     safe: (body) => ({ status: body?.status, storage: body?.storage }),
   },
   {
-    path: "/api/config",
-    valid: (body) => body?.chainId === 50383 && body?.testnetEnabled === true,
-    safe: (body) => ({
-      chainId: body?.chainId,
-      testnetEnabled: body?.testnetEnabled,
-      operatorConfigured: Boolean(body?.operator),
-      ownerConfigured: Boolean(body?.allowedOwner),
-    }),
+    path: "/api/jobs/auth/session",
+    valid: (body) => body?.authenticated === false && body?.account === null,
+    safe: (body) => ({ authenticated: body?.authenticated }),
   },
   {
-    path: "/api/network",
+    path: "/api/jobs",
+    expectedStatus: 401,
+    valid: (body) => body?.code === "SIGN_IN_REQUIRED",
+    safe: (body) => ({ code: body?.code }),
+  },
+  {
+    path: "/api/jobs/escrow/config",
     valid: (body) =>
-      body?.chainId === 50383 &&
-      body?.marketWiringVerified === true &&
-      body?.bankLogReadVerified === true,
+      body?.network === "concordium-testnet" &&
+      body?.asset === "CCD" &&
+      typeof body?.configured === "boolean" &&
+      (process.env.PACT_REQUIRE_ESCROW !== "true" || body.configured),
     safe: (body) => ({
-      code: body?.code,
-      stage: body?.stage,
-      chainId: body?.chainId,
-      marketCount: body?.marketCount,
-      marketWiringVerified: body?.marketWiringVerified,
-      bankLogReadVerified: body?.bankLogReadVerified,
-      markValid: body?.markValid,
+      network: body?.network,
+      asset: body?.asset,
+      configured: body?.configured,
     }),
   },
 ];
@@ -53,7 +50,7 @@ for (const task of tasks) {
     } catch {
       body = null;
     }
-    const valid = response.ok && task.valid(body);
+    const valid = response.status === (task.expectedStatus ?? 200) && task.valid(body);
     observed.push({
       path: task.path,
       ok: valid,

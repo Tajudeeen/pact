@@ -38,8 +38,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
-      - run: pnpm check:cloudflare
       - run: pnpm build:cloudflare
+      - run: pnpm check:cloudflare
       - name: Deploy existing production Worker and preserve its namespaces
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

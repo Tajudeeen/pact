@@ -57,6 +57,42 @@ describe("TrustBond job HTTP API", () => {
     }
   });
 
+  it("replays concurrent job requests with the same buyer key and rejects changed terms", async () => {
+    const { app, store } = setup();
+    const submit = (amountAtomic: string) => app.request("/api/jobs", {
+      method: "POST",
+      headers: { "content-type": "application/json", "Idempotency-Key": "request-example-0001" },
+      body: JSON.stringify({ ...body, amountAtomic }),
+    });
+    try {
+      const responses = await Promise.all([submit(body.amountAtomic), submit(body.amountAtomic)]);
+      expect(responses.map((response) => response.status).sort()).toEqual([200, 201]);
+      expect(await responses[0]!.json()).toEqual(await responses[1]!.json());
+      expect((await submit("500000000")).status).toBe(409);
+      const list = await app.request("/api/jobs");
+      expect((await list.json() as { jobs: unknown[] }).jobs).toHaveLength(1);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("does not contact the chain when escrow is unconfigured", async () => {
+    const store = new Store(":memory:");
+    const genesisHash = vi.fn(async () => { throw new Error("Offline"); });
+    const app = createJobHttpRoutes({
+      store,
+      registry: { resolve: async () => resolved },
+      chain: { genesisHash, submissionStatus: vi.fn() },
+    });
+    try {
+      const response = await app.request("/api/jobs/escrow/config");
+      expect(await response.json()).toMatchObject({ configured: false, genesisHash: null });
+      expect(genesisHash).not.toHaveBeenCalled();
+    } finally {
+      store.close();
+    }
+  });
+
   it("rejects unauthenticated requests", async () => {
     const { app, store } = setup(null);
     try {

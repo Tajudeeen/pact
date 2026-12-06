@@ -262,8 +262,29 @@ fn auto_release_is_blocked_until_acceptance_window_expires() {
     .is_err());
 
     f.chain
-        .tick_block_time(Duration::from_millis(60_001))
-        .expect("advance chain time");
+        .tick_block_time(Duration::from_millis(60_000))
+        .expect("advance to the acceptance deadline");
+    assert!(update(
+        &mut f.chain,
+        f.contract,
+        OUTSIDER,
+        "auto_release",
+        &params,
+        Amount::zero(),
+    )
+    .is_err());
+    f.chain
+        .tick_block_time(Duration::from_millis(1))
+        .expect("advance past the acceptance deadline");
+    assert!(update(
+        &mut f.chain,
+        f.contract,
+        BUYER,
+        "accept",
+        &params,
+        Amount::zero(),
+    )
+    .is_err());
     update(
         &mut f.chain,
         f.contract,
@@ -292,8 +313,32 @@ fn only_buyer_can_refund_undelivered_job_after_deadline() {
 
     let params = JobParams { job_id: JOB_ID };
     f.chain
-        .tick_block_time(Duration::from_millis(2_001))
+        .tick_block_time(Duration::from_millis(2_000))
+        .expect("advance to the delivery deadline");
+    assert!(update(
+        &mut f.chain,
+        f.contract,
+        BUYER,
+        "refund_undelivered",
+        &params,
+        Amount::zero(),
+    )
+    .is_err());
+    f.chain
+        .tick_block_time(Duration::from_millis(1))
         .expect("advance beyond delivery deadline");
+    assert!(update(
+        &mut f.chain,
+        f.contract,
+        PROVIDER,
+        "deliver",
+        &DeliverParams {
+            job_id: JOB_ID,
+            output_digest: [7u8; 32],
+        },
+        Amount::zero(),
+    )
+    .is_err());
 
     assert!(update(
         &mut f.chain,

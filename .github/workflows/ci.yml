@@ -24,5 +24,6 @@ jobs:
       - run: pnpm build
       - name: Generate embedded Cloudflare static assets
         run: node scripts/cloudflare-assets.mjs
+      - run: pnpm check:cloudflare
       - name: Bundle main Pact Worker with Wrangler
         run: pnpm exec wrangler deploy --dry-run --config wrangler.jsonc

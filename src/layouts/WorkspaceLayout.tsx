@@ -54,7 +54,7 @@ export function WorkspaceLayout() {
         </div>
       </aside>
 
-      {mobileOpen && <button className="workspace-scrim" type="button" aria-label="Close navigation overlay" onClick={() => setMobileOpen(false)}/>}
+      {mobileOpen && <button className="workspace-scrim" type="button" aria-label="Close navigation overlay" tabIndex={-1} onClick={() => { setMobileOpen(false); triggerRef.current?.focus(); }}/>}
 
       <div className="workspace-main">
         <header className="workspace-topbar">
