@@ -15,10 +15,11 @@ function collect(dir) {
     else {
       const type = types[extname(path)];
       if (!type) throw new Error("Unsupported embedded asset: " + path);
-      assets["/" + path.slice("dist/".length).replaceAll("\\", "/")] = {
-        content: readFileSync(path, "utf8"),
-        type,
-      };
+      const urlPath = "/" + path.slice("dist/".length).replaceAll("\\", "/");
+      const content = readFileSync(path, "utf8");
+      // Reserve the Agent Card path until the generated JSON is available.
+      if (urlPath === "/.well-known/agent-card.json" && content.trim() === "") continue;
+      assets[urlPath] = { content, type };
     }
   }
 }
