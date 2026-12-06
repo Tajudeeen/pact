@@ -1904,56 +1904,6 @@ body {
 }
 
 
-/* Brand intro and expanded footer */
-.access-splash {
-  position: fixed;
-  inset: 0;
-  z-index: 10000;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 22px;
-  background: #f8faf7;
-  color: #1c2c24;
-  animation: access-splash-exit .42s ease 1.38s both;
-}
-.access-splash-lockup {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  animation: access-splash-arrive .55s cubic-bezier(.2,.8,.2,1) both;
-}
-.access-splash-mark {
-  width: 48px;
-  height: 48px;
-  object-fit: contain;
-  flex: 0 0 auto;
-}
-.access-splash-word {
-  font-size: 29px;
-  font-weight: 650;
-  letter-spacing: -.075em;
-}
-.access-splash-word span { color: #8b5cf6; }
-.access-splash-progress {
-  width: 118px;
-  height: 2px;
-  overflow: hidden;
-  background: #e1e8e0;
-}
-.access-splash-progress span {
-  display: block;
-  width: 42%;
-  height: 100%;
-  background: #8b5cf6;
-  animation: access-splash-progress 1s cubic-bezier(.65,0,.35,1) both;
-}
-.access-splash > p {
-  margin: 0;
-  color: #829087;
-  font: 8px var(--mono);
-  letter-spacing: .16em;
-}
 .access-footer {
   display: block;
   max-width: 1184px;
@@ -2006,17 +1956,6 @@ body {
   color: #8a968d;
   font-size: 9px;
 }
-@keyframes access-splash-arrive {
-  from { opacity: 0; transform: translateY(8px) scale(.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes access-splash-progress {
-  from { transform: translateX(-110%); }
-  to { transform: translateX(240%); }
-}
-@keyframes access-splash-exit {
-  to { opacity: 0; visibility: hidden; }
-}
 @media (max-width: 900px) {
   .access-footer { margin-left: 28px; margin-right: 28px; }
   .access-footer-top { grid-template-columns: 1fr auto; }
@@ -2027,8 +1966,4 @@ body {
   .access-footer-top { grid-template-columns: 1fr auto; gap: 18px 12px; }
   .access-footer-nav { gap: 16px; }
   .access-footer-bottom { align-items: flex-start; flex-direction: column; gap: 10px; margin-top: 20px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .access-splash { animation: none; }
-  .access-splash-lockup, .access-splash-progress span { animation: none; }
 }
