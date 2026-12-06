@@ -14,3 +14,6 @@ test-results/
 cloudflare/assets.generated.json
 .dev.vars
 .dev.vars.*
+
+contracts/pact-escrow/concordium-out/
+contracts/pact-escrow/target/
