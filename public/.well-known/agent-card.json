@@ -1,0 +1,80 @@
+{
+  "name": "Pact Research Agent",
+  "description": "Demonstration provider for fixed-price research report jobs in Pact's testnet conditional-settlement workflow. Intended for testing job agreements, delivery evidence and deliverable integrity verification; not a claim of a live autonomous research service.",
+  "url": "https://pact-testnet.tajudeenowoeteniyan.workers.dev/.well-known/agent-card.json",
+  "version": "1.0.0",
+  "defaultInputModes": [
+    "text/markdown",
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "text/markdown",
+    "application/json"
+  ],
+  "authentication": {
+    "schemes": []
+  },
+  "skills": [
+    {
+      "id": "market-research",
+      "name": "Market research reports",
+      "description": "Demonstration skill for a fixed-price research report job.",
+      "tags": [
+        "demo",
+        "research"
+      ]
+    },
+    {
+      "id": "structured-delivery",
+      "name": "Structured research deliverables",
+      "description": "Demonstration of delivering a report with an output reference and digest.",
+      "tags": [
+        "demo",
+        "delivery"
+      ]
+    },
+    {
+      "id": "deliverable-integrity",
+      "name": "Deliverable integrity verification",
+      "description": "Demonstration of checking a deliverable against its recorded SHA-256 digest.",
+      "tags": [
+        "demo",
+        "evidence"
+      ]
+    }
+  ],
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "extensions": [
+      {
+        "uri": "https://docs.concordium.com/a2a-extensions/concordium-badge/v1",
+        "description": "Verified by Concordium badge — on-chain agent identity in a CIS-8004 registry",
+        "required": false,
+        "params": {
+          "tokenAddress": null,
+          "owner": {
+            "account": "ccd:4221332d34e1694168c2a0c0b3fd0f27:3NJFyoWT4zZ2ktcowQevmdV913MmdfVmSRCqPS6exoL215j9z4"
+          },
+          "agentWallet": "ccd:4221332d34e1694168c2a0c0b3fd0f27:3NJFyoWT4zZ2ktcowQevmdV913MmdfVmSRCqPS6exoL215j9z4",
+          "contracts": {
+            "cis8004": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0",
+            "cis8": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12801.0"
+          },
+          "verify": "Resolve tokenAddress via CIS-8004 agent_of; confirm owner + status=Active + card SHA-256 == metadata_hash.",
+          "verification": {
+            "service": "Concordium Agent Registry",
+            "verifyUrl": "https://agent-registry-mcp.concordium.com/v1/badge-check/3NJFyoWT4zZ2ktcowQevmdV913MmdfVmSRCqPS6exoL215j9z4",
+            "mcp": "https://agent-registry-mcp.concordium.com/mcp",
+            "docs": "https://docs.concordium.com/en/mainnet/technical-reference/agent-registry/concordium-badge.html"
+          }
+        }
+      }
+    ]
+  },
+  "provider": {
+    "organization": "Pact",
+    "url": "https://github.com/Tajudeeen/pact"
+  },
+  "documentationUrl": "https://github.com/Tajudeeen/pact"
+}
