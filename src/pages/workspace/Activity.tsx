@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Activity, Bot, CheckCircle2, CircleAlert, LoaderCircle, Plus, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
 
 type WalletApi = {
@@ -149,6 +149,7 @@ export function ActivityPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [providerAgentId, setProviderAgentId] = useState("");
   const [serviceDescription, setServiceDescription] = useState("");
+  const pendingCreate = useRef<{ draft: string; key: string; body: string } | null>(null);
   const [amountCcd, setAmountCcd] = useState("1");
   const [fundingHours, setFundingHours] = useState("24");
   const [deliveryDays, setDeliveryDays] = useState("3");
@@ -509,19 +510,34 @@ export function ActivityPage() {
     setNotice("");
     try {
       const amountAtomic = ccdToAtomic(amountCcd);
-      const now = Date.now();
+      const draft = JSON.stringify([
+        session.account, providerAgentId.trim(), serviceDescription, amountAtomic,
+        fundingHours, deliveryDays, acceptanceHours,
+      ]);
+      if (pendingCreate.current?.draft !== draft) {
+        const now = Date.now();
+        const fundingWindow = Number(fundingHours) * 3_600_000;
+        pendingCreate.current = {
+          draft,
+          key: crypto.randomUUID(),
+          body: JSON.stringify({
+            providerAgentId: providerAgentId.trim(),
+            serviceDescription,
+            amountAtomic,
+            fundingDeadline: new Date(now + fundingWindow).toISOString(),
+            deliveryDeadline: new Date(now + fundingWindow + Number(deliveryDays) * 86_400_000).toISOString(),
+            acceptanceWindowSeconds: Number(acceptanceHours) * 3600,
+          }),
+        };
+      }
+      const submission = pendingCreate.current;
       const result = await request<{ job: Job }>("/jobs", {
         method: "POST",
-        body: JSON.stringify({
-          providerAgentId: providerAgentId.trim(),
-          serviceDescription,
-          amountAtomic,
-          fundingDeadline: new Date(now + Number(fundingHours) * 3_600_000).toISOString(),
-          deliveryDeadline: new Date(now + (Number(fundingHours) * 3_600_000) + (Number(deliveryDays) * 86_400_000)).toISOString(),
-          acceptanceWindowSeconds: Number(acceptanceHours) * 3600,
-        }),
+        headers: { "Idempotency-Key": submission.key },
+        body: submission.body,
       });
-      setJobs((current) => [result.job, ...current]);
+      pendingCreate.current = null;
+      setJobs((current) => [result.job, ...current.filter((job) => job.agreement.jobId !== result.job.agreement.jobId)]);
       setShowCreate(false);
       setProviderAgentId("");
       setServiceDescription("");
@@ -607,7 +623,7 @@ export function ActivityPage() {
                 <div className="workspace-payment-state is-enabled"><i/> Delivery finalized on Concordium · {short(job.deliveryEvidence.transactionHash)}</div>
               )}
               {job.deliveryReceipt && <a className="workspace-deliverable-link" href={job.deliveryReceipt.outputUri} target="_blank" rel="noreferrer">Open provider-signed deliverable</a>}
-              {job.deliveryEvidence && <a className="workspace-deliverable-link" href={`/api/evidence/${encodeURIComponent(job.agreement.jobId)}`} target="_blank" rel="noreferrer">Open portable evidence bundle</a>}
+              {(job.deliveryEvidence || job.refundEvidence) && <a className="workspace-deliverable-link" href={`/api/evidence/${encodeURIComponent(job.agreement.jobId)}`} target="_blank" rel="noreferrer">Open portable evidence bundle</a>}
               {job.status === "RELEASED" && job.settlementEvidence && (
                 <div className="workspace-payment-state is-enabled"><i/> Provider payout finalized · {short(job.settlementEvidence.transactionHash)}</div>
               )}
@@ -676,7 +692,7 @@ export function ActivityPage() {
                     placeholder="64 hexadecimal characters"
                     pattern="^(0x)?[0-9a-fA-F]{64}$"
                   />
-                  <small className="workspace-muted">Sign the exact URL and digest with the registered provider-owner account. The digest should be SHA-256 of the final deliverable file.</small>
+                  <small className="workspace-muted">Use a URL you can share publicly. The signed URL appears in the public evidence bundle after delivery finalizes. Enter the SHA-256 digest of the final file.</small>
                   <button className="workspace-primary-button" type="button" disabled={working} onClick={() => signDeliveryReceipt(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <ShieldCheck size={15}/>} Sign delivery receipt</button>
                 </div>
               )}
@@ -684,7 +700,7 @@ export function ActivityPage() {
                 <>
                   <div className="workspace-payment-state is-enabled"><i/> Provider-signed receipt verified · SHA-256 {short(job.deliveryReceipt.outputDigest)}</div>
                   <a className="workspace-deliverable-link" href={job.deliveryReceipt.outputUri} target="_blank" rel="noreferrer">Open signed deliverable</a>
-                  {job.deliveryEvidence && <a className="workspace-deliverable-link" href={`/api/evidence/${encodeURIComponent(job.agreement.jobId)}`} target="_blank" rel="noreferrer">Open portable evidence bundle</a>}
+                  {(job.deliveryEvidence || job.refundEvidence) && <a className="workspace-deliverable-link" href={`/api/evidence/${encodeURIComponent(job.agreement.jobId)}`} target="_blank" rel="noreferrer">Open portable evidence bundle</a>}
                 </>
               )}
               {job.status === "FUNDED" && job.deliveryReceipt && (

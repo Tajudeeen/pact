@@ -137,6 +137,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
 
     app.get("/api/jobs/auth/session", async (c) => {
       const principal = await deps.auth!.resolve(c.req.raw);
+      c.header("Cache-Control", "no-store");
       return c.json({ authenticated: Boolean(principal), account: principal?.account ?? null });
     });
 
@@ -149,12 +150,17 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
   }
 
   app.get("/api/jobs/escrow/config", async (c) => {
-    const genesisHash = await deps.chain?.genesisHash?.().catch(() => null) ?? null;
+    const escrow = deps.escrow;
+    const configured = Boolean(escrow && /^\d+$/.test(escrow.contract.index) &&
+      /^\d+$/.test(escrow.contract.subindex) && escrow.schemaBase64.trim());
+    const genesisHash = configured
+      ? await deps.chain?.genesisHash?.().catch(() => null) ?? null
+      : null;
     c.header("Cache-Control", "no-store");
     return c.json({
       network: "concordium-testnet",
       asset: "CCD",
-      configured: Boolean(deps.escrow?.contract.index && deps.escrow?.schemaBase64 && genesisHash),
+      configured: Boolean(configured && genesisHash),
       contract: deps.escrow?.contract.index
         ? deps.escrow.contract
         : null,
@@ -172,6 +178,34 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     const parsed = createJobBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success)
       return c.json({ code: "INVALID_INPUT", message: parsed.error.issues[0]?.message ?? "Invalid job details." }, 400);
+
+    const idempotencyKey = c.req.header("Idempotency-Key");
+    if (idempotencyKey !== undefined && !/^[a-zA-Z0-9_-]{16,128}$/.test(idempotencyKey))
+      return c.json({ code: "INVALID_IDEMPOTENCY_KEY", message: "Enter a valid job request key." }, 400);
+
+    const terms = {
+      ...parsed.data,
+      fundingDeadline: new Date(parsed.data.fundingDeadline).toISOString(),
+      deliveryDeadline: new Date(parsed.data.deliveryDeadline).toISOString(),
+    };
+    const jobId = idempotencyKey
+      ? `job_${sha256Hex(JSON.stringify([principal.account, idempotencyKey])).slice(0, 32)}`
+      : `job_${createId().replace(/-/g, "")}`;
+    const replay = () => {
+      const existing = repository.get(jobId);
+      if (!existing) return null;
+      if (existing.agreement.buyerAccount !== principal.account ||
+          !Object.entries(terms).every(([key, value]) =>
+            existing.agreement[key as keyof typeof terms] === value))
+        return c.json({ code: "IDEMPOTENCY_CONFLICT", message: "This request key already belongs to a different agreement." }, 409);
+      c.header("Cache-Control", "no-store");
+      return c.json({ job: existing }, 200);
+    };
+
+    if (idempotencyKey) {
+      const existing = replay();
+      if (existing) return existing;
+    }
 
     const provider = await deps.registry.resolve({
       tokenAddress: parsed.data.providerAgentId,
@@ -193,23 +227,24 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     const createdAt = now();
     if (!Number.isFinite(createdAt.getTime()))
       throw new JobHttpError(503, "CLOCK_UNAVAILABLE", "The server clock is unavailable.");
-    const jobId = `job_${createId().replace(/-/g, "")}`;
     const agreement = createJobAgreement({
+      ...terms,
       jobId,
       buyerAccount: principal.account,
-      providerAgentId: provider.tokenAddress,
       providerOwnerAccount: provider.ownerAccount,
       providerWallet: provider.agentWallet,
-      serviceDescription: parsed.data.serviceDescription,
-      amountAtomic: parsed.data.amountAtomic,
       asset: "CCD",
       network: "concordium-testnet",
       createdAt: createdAt.toISOString(),
-      fundingDeadline: new Date(parsed.data.fundingDeadline).toISOString(),
-      deliveryDeadline: new Date(parsed.data.deliveryDeadline).toISOString(),
-      acceptanceWindowSeconds: parsed.data.acceptanceWindowSeconds,
     });
-    const record = repository.create(agreement);
+    let record;
+    try {
+      record = repository.create(agreement);
+    } catch (error) {
+      const existing = idempotencyKey ? replay() : null;
+      if (existing) return existing;
+      throw error;
+    }
     c.header("Cache-Control", "no-store");
     return c.json({ job: record }, 201);
   });
@@ -793,242 +828,7 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       receiveName: verified.receiveName,
       eventHex: verified.eventHex,
       verifiedAt: now().toISOString(),
-    };
-    const deliveredAt = new Date(block.blockSlotTime).toISOString();
-    const delivered = repository.transition(jobId, "FUNDED", {
-      type: "DELIVER",
-      at: deliveredAt,
-      outputDigest: record.deliveryReceipt.outputDigest as `0x${string}`,
-    }, evidence);
-    c.header("Cache-Control", "no-store");
-    return c.json({ status: "verified", job: delivered });
-  });
-
-  app.post("/api/jobs/:jobId/settlement/prepare", async (c) => {
-    const principal = await requirePrincipal(c.req.raw);
-    const jobId = c.req.param("jobId");
-    const record = repository.get(jobId);
-    if (!record || record.status !== "DELIVERED" || !record.acceptanceDeadline)
-      return c.json({ code: "JOB_NOT_SETTLEABLE", message: "Only delivered jobs can be settled." }, 409);
-    if (record.settlementSubmission)
-      return c.json({ code: "SETTLEMENT_SUBMISSION_PENDING", message: "This job already has a settlement transaction to verify." }, 409);
-    if (!deps.escrow?.schemaBase64 || !deps.escrow.contract?.index)
-      return c.json({ code: "ESCROW_NOT_CONFIGURED", message: "The Concordium escrow contract is not configured for this deployment." }, 503);
-
-    const mode = now().getTime() <= Date.parse(record.acceptanceDeadline) ? "accept" : "auto_release";
-    if (mode === "accept" && principal.account !== record.agreement.buyerAccount)
-      return c.json({ code: "FORBIDDEN", message: "Only the buyer can accept delivery before the acceptance deadline." }, 403);
-    return c.json({
-      contract: deps.escrow.contract,
-      schemaBase64: deps.escrow.schemaBase64,
-      amountMicroCcd: "0",
-      mode,
-      receiveName: mode === "accept" ? "pact_escrow.accept" : "pact_escrow.auto_release",
-      parameters: { job_id: sha256Bytes(record.agreement.jobId) },
-    });
-  });
-
-  app.post("/api/jobs/:jobId/settlement/confirm", async (c) => {
-    const principal = await requirePrincipal(c.req.raw);
-    const parsed = z.object({
-      transactionHash: z.string().regex(/^[0-9a-fA-F]{64}$/),
-      mode: z.enum(["accept", "auto_release"]),
-    }).strict().safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success)
-      return c.json({ code: "INVALID_SETTLEMENT", message: "A transaction hash and settlement mode are required." }, 400);
-    const jobId = c.req.param("jobId");
-    const record = repository.get(jobId);
-    if (!record || record.status !== "DELIVERED" || !record.acceptanceDeadline)
-      return c.json({ code: "JOB_NOT_SETTLEABLE", message: "Only delivered jobs can be settled." }, 409);
-    if (parsed.data.mode === "accept" && principal.account !== record.agreement.buyerAccount)
-      return c.json({ code: "FORBIDDEN", message: "Only the buyer can accept delivery." }, 403);
-    if (!deps.chain?.blockInfo || !deps.escrow?.contract.index)
-      return c.json({ code: "CHAIN_VERIFICATION_UNAVAILABLE", message: "Finalized Concordium transaction and block verification are not configured." }, 503);
-
-    const status = await deps.chain.submissionStatus(parsed.data.transactionHash);
-    const submittedAt = now().toISOString();
-    const existing = record.settlementSubmission;
-    if (status.status === "absent") {
-      if (!existing) {
-        repository.attachSettlementSubmission(jobId, parsed.data.transactionHash, submittedAt, parsed.data.mode);
-        return c.json({ status: "pending", job: repository.get(jobId) }, 202);
-      }
-      if (existing.transactionHash === parsed.data.transactionHash.toLowerCase() && existing.mode === parsed.data.mode) {
-        if (now().getTime() - Date.parse(existing.submittedAt) < 120_000)
-          return c.json({ status: "pending", job: record }, 202);
-        repository.clearSettlementSubmission(jobId, parsed.data.transactionHash, submittedAt);
-      }
-      return c.json({ code: "TRANSACTION_NOT_FOUND", message: "Concordium does not know this settlement transaction. The pending submission was cleared so you can submit again." }, 409);
-    }
-    repository.attachSettlementSubmission(jobId, parsed.data.transactionHash, submittedAt, parsed.data.mode);
-    if (status.status === "received" || status.status === "committed")
-      return c.json({ status: "pending", job: repository.get(jobId) }, 202);
-    if (status.status !== "finalized")
-      return c.json({ code: "TRANSACTION_NOT_FINALIZED", message: "Concordium has not finalized this settlement transaction yet." }, 409);
-    if (status.outcome === "reject") {
-      repository.clearSettlementSubmission(jobId, parsed.data.transactionHash, submittedAt);
-      return c.json({ code: "SETTLEMENT_TRANSACTION_REJECTED", message: "Concordium finalized this settlement transaction as rejected. Retry with the correct settlement path." }, 422);
-    }
-    if (status.transactionHash && status.transactionHash.toLowerCase() !== parsed.data.transactionHash.toLowerCase())
-      return c.json({ code: "TRANSACTION_HASH_MISMATCH", message: "The Wallet Proxy returned a different transaction hash." }, 422);
-
-    let verified;
-    try {
-      verified = verifyReleasedSubmission({
-        ...status,
-        transactionHash: parsed.data.transactionHash.toLowerCase(),
-      }, {
-        jobId: record.agreement.jobId,
-        providerAccount: record.agreement.providerWallet,
-        amountMicroCcd: record.agreement.amountAtomic,
-        senderAccount: principal.account,
-        automatic: parsed.data.mode === "auto_release",
-        contract: deps.escrow.contract,
-      });
-    } catch (error) {
-      return c.json({
-        code: "SETTLEMENT_EVIDENCE_MISMATCH",
-        message: error instanceof Error ? error.message : "The finalized transaction did not match the expected settlement.",
-      }, 422);
-    }
-
-    const block = await deps.chain.blockInfo(verified.blockHash);
-    const evidence: JobChainEvidence = {
-      transactionHash: verified.transactionHash,
-      blockHash: verified.blockHash,
-      contract: verified.contract,
-      receiveName: verified.receiveName,
-      eventHex: verified.eventHex,
-      verifiedAt: now().toISOString(),
-    };
-    const settled = repository.transition(
-      jobId,
-      "DELIVERED",
-      {
-        type: parsed.data.mode === "accept" ? "RELEASE" : "AUTO_RELEASE",
-        at: new Date(block.blockSlotTime).toISOString(),
-        transactionRef: evidence.transactionHash,
-      },
-      evidence,
-    );
-    c.header("Cache-Control", "no-store");
-    return c.json({ status: "verified", job: settled });
-  });
-
-  app.post("/api/jobs/:jobId/refund/prepare", async (c) => {
-    const principal = await requirePrincipal(c.req.raw);
-    const jobId = c.req.param("jobId");
-    const record = repository.get(jobId);
-    if (!record || record.status !== "FUNDED")
-      return c.json({ code: "JOB_NOT_REFUNDABLE", message: "Only funded, undelivered jobs can be refunded." }, 409);
-    if (principal.account !== record.agreement.buyerAccount)
-      return c.json({ code: "FORBIDDEN", message: "Only the buyer can refund an undelivered job." }, 403);
-    if (record.deliverySubmission)
-      return c.json({ code: "DELIVERY_SUBMISSION_PENDING", message: "A provider delivery transaction must be reconciled before refunding." }, 409);
-    if (record.refundSubmission)
-      return c.json({ code: "REFUND_SUBMISSION_PENDING", message: "This job already has a refund transaction to verify." }, 409);
-    if (Date.parse(record.agreement.deliveryDeadline) >= now().getTime())
-      return c.json({ code: "REFUND_NOT_AVAILABLE", message: "The delivery deadline has not passed yet." }, 409);
-    if (!deps.escrow?.schemaBase64 || !deps.escrow.contract?.index)
-      return c.json({ code: "ESCROW_NOT_CONFIGURED", message: "The Concordium escrow contract is not configured for this deployment." }, 503);
-    return c.json({
-      contract: deps.escrow.contract,
-      schemaBase64: deps.escrow.schemaBase64,
-      amountMicroCcd: "0",
-      receiveName: "pact_escrow.refund_undelivered",
-      parameters: { job_id: sha256Bytes(record.agreement.jobId) },
-    });
-  });
-
-  app.post("/api/jobs/:jobId/refund/confirm", async (c) => {
-    const principal = await requirePrincipal(c.req.raw);
-    const parsed = z.object({
-      transactionHash: z.string().regex(/^[0-9a-fA-F]{64}$/),
-    }).strict().safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success)
-      return c.json({ code: "INVALID_TRANSACTION_HASH", message: "A valid Concordium transaction hash is required." }, 400);
-    const jobId = c.req.param("jobId");
-    const record = repository.get(jobId);
-    if (!record || record.status !== "FUNDED")
-      return c.json({ code: "JOB_NOT_REFUNDABLE", message: "Only funded, undelivered jobs can be refunded." }, 409);
-    if (principal.account !== record.agreement.buyerAccount)
-      return c.json({ code: "FORBIDDEN", message: "Only the buyer can refund an undelivered job." }, 403);
-    if (record.deliverySubmission)
-      return c.json({ code: "DELIVERY_SUBMISSION_PENDING", message: "A provider delivery transaction must be reconciled before refunding." }, 409);
-    if (!deps.chain?.blockInfo || !deps.escrow?.contract.index)
-      return c.json({ code: "CHAIN_VERIFICATION_UNAVAILABLE", message: "Finalized Concordium transaction and block verification are not configured." }, 503);
-
-    const status = await deps.chain.submissionStatus(parsed.data.transactionHash);
-    const submittedAt = now().toISOString();
-    const existing = record.refundSubmission;
-    if (status.status === "absent") {
-      if (!existing) {
-        repository.attachRefundSubmission(jobId, parsed.data.transactionHash, submittedAt);
-        return c.json({ status: "pending", job: repository.get(jobId) }, 202);
-      }
-      if (existing.transactionHash === parsed.data.transactionHash.toLowerCase()) {
-        if (now().getTime() - Date.parse(existing.submittedAt) < 120_000)
-          return c.json({ status: "pending", job: record }, 202);
-        repository.clearRefundSubmission(jobId, parsed.data.transactionHash, submittedAt);
-      }
-      return c.json({ code: "TRANSACTION_NOT_FOUND", message: "Concordium does not know this refund transaction. The pending submission was cleared so you can submit again." }, 409);
-    }
-    repository.attachRefundSubmission(jobId, parsed.data.transactionHash, submittedAt);
-    if (status.status === "received" || status.status === "committed")
-      return c.json({ status: "pending", job: repository.get(jobId) }, 202);
-    if (status.status !== "finalized")
-      return c.json({ code: "TRANSACTION_NOT_FINALIZED", message: "Concordium has not finalized this refund transaction yet." }, 409);
-    if (status.outcome === "reject") {
-      repository.clearRefundSubmission(jobId, parsed.data.transactionHash, submittedAt);
-      return c.json({ code: "REFUND_TRANSACTION_REJECTED", message: "Concordium finalized this refund transaction as rejected. You can retry after checking the deadline." }, 422);
-    }
-    if (status.transactionHash && status.transactionHash.toLowerCase() !== parsed.data.transactionHash.toLowerCase())
-      return c.json({ code: "TRANSACTION_HASH_MISMATCH", message: "The Wallet Proxy returned a different transaction hash." }, 422);
-
-    let verified;
-    try {
-      verified = verifyRefundedSubmission({
-        ...status,
-        transactionHash: parsed.data.transactionHash.toLowerCase(),
-      }, {
-        jobId: record.agreement.jobId,
-        buyerAccount: record.agreement.buyerAccount,
-        amountMicroCcd: record.agreement.amountAtomic,
-        senderAccount: principal.account,
-        contract: deps.escrow.contract,
-      });
-    } catch (error) {
-      return c.json({
-        code: "REFUND_EVIDENCE_MISMATCH",
-        message: error instanceof Error ? error.message : "The finalized transaction did not match the undelivered refund.",
-      }, 422);
-    }
-
-    const block = await deps.chain.blockInfo(verified.blockHash);
-    const evidence: JobChainEvidence = {
-      transactionHash: verified.transactionHash,
-      blockHash: verified.blockHash,
-      contract: verified.contract,
-      receiveName: verified.receiveName,
-      eventHex: verified.eventHex,
-      verifiedAt: now().toISOString(),
-    };
-    const refunded = repository.transition(jobId, "FUNDED", {
-      type: "REFUND",
-      at: new Date(block.blockSlotTime).toISOString(),
-      transactionRef: evidence.transactionHash,
-    }, evidence);
-    c.header("Cache-Control", "no-store");
-    return c.json({ status: "verified", job: refunded });
-  });
-
-  app.get("/api/jobs/provider/:agentId", async (c) => {
-    const principal = await requirePrincipal(c.req.raw);
-    const agentId = c.req.param("agentId");
-    const agent = await deps.registry.resolve({ tokenAddress: agentId, network: TESTNET });
-    if (!agent || agent.tokenAddress !== agentId || agent.ownerAccount !== principal.account)
-      return c.json({ code: "NOT_FOUND", message: "No jobs found for this provider." }, 404);
-    const jobs = repository.listForProvider(agentId, safeLimit(c.req.query("limit")));
+   …3343 tokens truncated…Id, safeLimit(c.req.query("limit")));
     c.header("Cache-Control", "no-store");
     return c.json({ jobs });
   });
