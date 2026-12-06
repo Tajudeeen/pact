@@ -46,4 +46,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec wrangler deploy --env production --minify
       - name: Read-only live health checks
-        run: node scripts/check-live.mjs
+        run: |
+          node scripts/check-agent-card.mjs
+          node scripts/check-live.mjs
