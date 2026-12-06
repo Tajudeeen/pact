@@ -125,6 +125,13 @@ async function main() {
   const evidence = JSON.parse(await readFile(file, "utf8")) as Evidence;
   assert(evidence.schema === "pact-trustbond-evidence/v1", "Unsupported Pact evidence schema.");
   const { agreement, deliveryReceipt, contract } = evidence;
+  const expectedIndex = process.env.PACT_ESCROW_CONTRACT_INDEX;
+  const expectedSubindex = process.env.PACT_ESCROW_CONTRACT_SUBINDEX ?? "0";
+  if (expectedIndex !== undefined) {
+    assert(/^\d+$/.test(expectedIndex) && /^\d+$/.test(expectedSubindex), "Expected escrow contract configuration is invalid.");
+    assert(contract.index === expectedIndex && contract.subindex === expectedSubindex, "Evidence contract does not match the independently configured escrow instance.");
+  }
+  assert(["DELIVERED", "RELEASED", "REFUNDED"].includes(evidence.status), "Unsupported Pact evidence status.");
   assert(agreement.network === "concordium-testnet" && agreement.asset === "CCD", "Evidence is not for the Pact Concordium testnet CCD release.");
   assert(Boolean(deliveryReceipt) === Boolean(evidence.delivery), "Delivery receipt and delivery chain evidence must either both exist or both be absent.");
   assert(!(evidence.refund && deliveryReceipt), "A refunded job cannot also contain a completed delivery receipt.");
@@ -261,7 +268,10 @@ async function main() {
   process.stdout.write(JSON.stringify({
     valid: true,
     jobId: agreement.jobId,
-    providerOwnerSignature: deliveryReceipt ? "valid" : "not applicable to an undelivered refund",
+    contractMatchedTrustedConfiguration: expectedIndex !== undefined,
+    providerOwnerSignature: deliveryReceipt
+      ? "valid against supplied credential snapshot; historical credential ownership unverified"
+      : "not applicable to an undelivered refund",
     funding: "finalized and verified",
     delivery: deliverySummary ?? "not applicable",
     settlement: settlementSummary,

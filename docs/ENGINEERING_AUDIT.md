@@ -15,3 +15,13 @@ The main Worker serves the bundled React SPA and forwards API routes to PactLane
 The repository still serves legacy Somnia routes and a markets Durable Object, and CI covers their behavior. Pact Access also shares the Concordium signature adapter used by jobs. The facilitator has its own manifest and Wrangler configuration. These are active or separately packaged dependencies, so removal requires a compatibility and deployment migration.
 
 The official [CIS-8004 standard](https://docs.concordium.com/en/mainnet/technical-reference/agent-registry/cis-8004.html) documents that ownership can transfer and the payout metadata is cleared on transfer. Pact checks the owner and registered payout account again at funding preparation. A registry or funding authorization check by itself establishes neither a finalized transfer nor the state of escrow.
+
+Additional findings from implementation:
+
+| Severity | Location | Finding and disposition |
+| --- | --- | --- |
+| High | scripts/verify-pact-evidence.ts | The CLI checks the receipt signature against credentials supplied inside the bundle and checks events at the bundle's claimed contract. Live release still needs independently trusted deployment and historical signer credential provenance. |
+| Medium | server/jobs/http.ts, Activity.tsx | Retried job submissions previously created independent agreements. The API now binds a request key to one buyer and immutable input, and the workspace reuses the key and deadlines on retry. |
+| Medium | server/jobs/http.ts | The escrow config endpoint previously contacted Wallet Proxy without a contract address or schema. It now returns the disabled state without that dependency. |
+| Medium | src/layouts/WorkspaceLayout.tsx, src/workspace.css | The closed mobile menu sat offscreen and could retain keyboard-focusable links. It is now hidden and closing it restores focus. |
+| Medium | src/pages/Landing.tsx | The landing page used a timed full-screen intro while content was already available. Browser inspection confirmed it blocked the first view of the app. The intro was removed. |
