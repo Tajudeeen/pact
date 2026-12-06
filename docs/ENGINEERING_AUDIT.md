@@ -25,3 +25,11 @@ Additional findings from implementation:
 | Medium | server/jobs/http.ts | The escrow config endpoint previously contacted Wallet Proxy without a contract address or schema. It now returns the disabled state without that dependency. |
 | Medium | src/layouts/WorkspaceLayout.tsx, src/workspace.css | The closed mobile menu sat offscreen and could retain keyboard-focusable links. It is now hidden and closing it restores focus. |
 | Medium | src/pages/Landing.tsx | The landing page used a timed full-screen intro while content was already available. Browser inspection confirmed it blocked the first view of the app. The intro was removed. |
+
+## Cloudflare release verification, 6 December 2026
+
+[Actions run 47709983763](https://github.com/Tajudeeen/pact/actions/runs/47709983763) succeeded and published Worker version `19a21be8-ca5f-4bed-a856-e553103d328f` from main commit `db9bc363358f09f005461d615e0368926cb8c132`. The checked live Worker served the homepage and health, signed-out session, and escrow configuration endpoints with HTTP 200. The unauthenticated jobs endpoint returned HTTP 401 with `SIGN_IN_REQUIRED`. Escrow reported `configured: false`, with null contract and genesis hash.
+
+The public Agent Card route returned HTTP 404 with plain text. The deployed tree lacks the card. Engineering commit `17c649a` adds the card, Git byte-preservation rule, asset generator change, release smoke script, and workflow wiring. The engineering branch's card hashes to `b352ca2cc404aa912398c35d702dac170e9897faf8e99a7bb18e475f378e7e63`. Public verification requires a release containing those changes and a fresh HTTP and hash check.
+
+On the engineering tree, 64 targeted fixture tests across 11 files passed. They covered registry verification and bindings, wallet and job authorization, job state and persistence, funding confirmation, finalized delivery and settlement evidence, and reconciliation. The full suite also passed with 330 tests across 46 files. This verification submitted no blockchain transactions and used no funds.
