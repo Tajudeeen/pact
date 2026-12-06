@@ -15,6 +15,8 @@ export interface ConcordiumAccountInfo {
   credentials: Map<number, ConcordiumCredentialInfo>;
 }
 
+export declare function fetchConcordiumAccountInfo(account: string): Promise<ConcordiumAccountInfo>;
+
 export declare function decodeAccountAddress(value: string): Promise<Uint8Array>;
 
 export declare function verifyConcordiumMessageSignature(

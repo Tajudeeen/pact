@@ -19,11 +19,11 @@ export interface ConcordiumAccountInfoSnapshot {
   }>;
 }
 
-export class ConcordiumJobAuth implements JobPrincipalResolver {
+export class ConcordiumJobAuth<AccountInfo = unknown> implements JobPrincipalResolver {
   constructor(
     private readonly store: RecordStore,
-    private readonly accounts: ConcordiumAccountInfoReader,
-    private readonly signatures: ConcordiumMessageSignatureChecker,
+    private readonly accounts: ConcordiumAccountInfoReader<AccountInfo>,
+    private readonly signatures: ConcordiumMessageSignatureChecker<AccountInfo>,
     private readonly now: () => number = () => Date.now(),
     private readonly challengeTtlMs = 5 * 60_000,
     private readonly sessionTtlMs = 24 * 60 * 60_000,
@@ -58,7 +58,7 @@ export class ConcordiumJobAuth implements JobPrincipalResolver {
     ).get(challengeId) as { address: string; message: string; expires: number } | undefined;
     if (!row || row.expires <= this.now())
       throw new JobAuthError("CHALLENGE_EXPIRED", "The signing request expired. Start again.");
-    let accountInfo: unknown;
+    let accountInfo: AccountInfo;
     try {
       accountInfo = await this.accounts.getAccountInfo(row.address, TESTNET);
     } catch {
@@ -88,7 +88,7 @@ export class ConcordiumJobAuth implements JobPrincipalResolver {
 
   async verifyAccountMessage(account: string, message: string, signature: unknown): Promise<boolean> {
     if (!validAccount(account) || message.length < 1 || message.length > 8000) return false;
-    let accountInfo: unknown;
+    let accountInfo: AccountInfo;
     try {
       accountInfo = await this.accounts.getAccountInfo(account, TESTNET);
     } catch {
@@ -108,7 +108,7 @@ export class ConcordiumJobAuth implements JobPrincipalResolver {
   ): Promise<{ valid: boolean; snapshot?: ConcordiumAccountInfoSnapshot }> {
     if (!validAccount(account) || message.length < 1 || message.length > 8000)
       return { valid: false };
-    let accountInfo: unknown;
+    let accountInfo: AccountInfo;
     try {
       accountInfo = await this.accounts.getAccountInfo(account, TESTNET);
     } catch {
