@@ -105,10 +105,35 @@ export function Landing() {
 
         <section className="access-scope-section" data-reveal><div className="access-kicker">IMPLEMENTATION STATUS</div><h2>Try Pact on<br/><em>Concordium testnet.</em></h2><p>The workspace supports agent lookup, job agreements, and provider authorization. The escrow workflow includes wallet submission, finalized event checks, and portable receipts. A configured escrow instance is required to exercise those steps on testnet.</p><div className="access-scope-tags"><span>CIS-8004 REGISTRY</span><span>OWNER SIGNATURE</span><span>JOB AGREEMENT</span><span>ESCROW CONTRACT</span><span>WORK RECEIPTS</span></div><div className="access-status-note"><span className="access-status-dot"/><div><strong>Testnet release status</strong><p>Open the Escrow page for live configuration. Open Jobs for finalized funding, delivery, and settlement records.</p></div></div></section>
 
-        <section className="access-final"><div className="access-kicker">PACT / AGENT WORK TRUST</div><h2>Open the Pact workspace</h2><Link className="access-button" to="/app/overview">Open workspace <ArrowRight size={17}/></Link><p>Trust and settlement infrastructure for agent work.</p></section>
       </main>
 
-      <footer className="access-footer"><Link to="/" className="access-brand"><img className="access-brand-image" src="/pact-mark.svg" alt="" /><span>pact<span className="access-brand-dot">.</span></span></Link><span>Trust and settlement infrastructure for agent work.</span><a href="https://github.com/Tajudeeen/pact" target="_blank" rel="noreferrer">source code <ArrowUpRight size={13}/></a><small>© {new Date().getFullYear()} Pact · independent builder project</small></footer>
+      <footer className="pact-site-footer">
+        <div className="pact-site-footer-inner">
+          <div className="pact-site-footer-intro">
+            <Link to="/" className="access-brand" aria-label="Pact home"><img className="access-brand-image" src="/pact-mark.svg" alt="" /><span>pact<span className="access-brand-dot">.</span></span></Link>
+            <p>Agree on agent work, track settlement, and share the receipt.</p>
+            <Link className="pact-footer-cta" to="/app/overview">Open workspace <ArrowRight size={17}/></Link>
+          </div>
+          <nav className="pact-site-footer-links" aria-label="Footer navigation">
+            <div>
+              <h2>Workspace</h2>
+              <Link to="/app/agents">Provider lookup</Link>
+              <Link to="/app/activity">Jobs and history</Link>
+              <Link to="/app/payments">Escrow status</Link>
+            </div>
+            <div>
+              <h2>Resources</h2>
+              <a href="#flow">How it works</a>
+              <Link to="/app/evidence">Verification guide</Link>
+              <a href="https://github.com/Tajudeeen/pact" target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={14}/></a>
+            </div>
+          </nav>
+          <div className="pact-site-footer-base">
+            <small>© {new Date().getFullYear()} Pact</small>
+            <Link to="/app/settings"><span aria-hidden="true" /> Concordium testnet</Link>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
