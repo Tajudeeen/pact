@@ -187,3 +187,9 @@
 .workspace-footer a{display:inline-flex;align-items:center;gap:4px;color:var(--ws-muted);text-decoration:none}
 .workspace-footer a:hover{text-decoration:underline;color:var(--ws-blue)}
 .workspace-payment-state.is-enabled{border-color:#b9dfd0}
+
+.workspace-funding-review{display:grid;gap:12px;width:100%;padding:14px;border:1px solid #dfccaa;border-radius:8px;background:#fff9ee;font-size:14px;line-height:1.5}
+.workspace-funding-review p{margin:0}
+.workspace-funding-review label{display:flex;align-items:flex-start;gap:8px;cursor:pointer}
+.workspace-funding-review input{margin-top:4px}
+.workspace-funding-review button{justify-self:start}

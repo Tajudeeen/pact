@@ -1,6 +1,6 @@
 # Pact release status
 
-Reviewed on 6 December 2026. The release candidate covers fixed-price agent work with native CCD on Concordium testnet. A verified testnet MVP release is pending.
+Reviewed on 7 December 2026. The release candidate covers fixed-price agent work with native CCD on Concordium testnet. A verified testnet MVP release is pending.
 
 | Area | Status |
 | --- | --- |
@@ -8,11 +8,11 @@ Reviewed on 6 December 2026. The release candidate covers fixed-price agent work
 | Durable reconciliation | Implemented for submitted hashes recorded in Pact. A wallet transaction whose hash never reaches Pact still needs recovery. |
 | Rust escrow | Funding, delivery, buyer acceptance, timeout release and refund are implemented. The test report records integration and build results. |
 | Portable evidence | Export and CLI verification are implemented. Trust in the specific Pact deployment and historical signer credentials needs independent grounding. |
-| Testnet deployment | Checked-in escrow address and schema are empty. No live funding, delivery, release or refund was established during this pass. |
-| Public Worker | [Actions run 47709983763](https://github.com/Tajudeeen/pact/actions/runs/47709983763) deployed main at `db9bc36`. Homepage and read-only API probes passed. |
-| Public Agent Card | HTTP 404 on the deployed revision. Engineering commit `17c649a` has the expected file and the post-deploy check. |
+| Testnet deployment | The hosted Worker reports configured for Concordium testnet instance `13279,0`. Its finalized initialization used `init_pact_escrow`, module `f542b29302d78a037a7211ebd046aaf6a1880aa7f93e0df73cd001fcd100eeb1`, and zero CCD attached. Live job funding, delivery, payout and refund are still unverified. |
+| Public Worker | The hosted [escrow configuration endpoint](https://pact-testnet.tajudeenowoeteniyan.workers.dev/api/jobs/escrow/config) returned HTTP 200 with the testnet genesis hash and `configured: true`. |
+| Public Agent Card | The [hosted card](https://pact-testnet.tajudeenowoeteniyan.workers.dev/.well-known/agent-card.json) returned bytes matching SHA-256 `b352ca2cc404aa912398c35d702dac170e9897faf8e99a7bb18e475f378e7e63`. |
 | Isolated fixtures | 64 targeted tests and all 330 tests in the full suite passed on the engineering tree. |
 
-To qualify the release, independently identify the deployed Pact instance and matching schema. Complete and record the buyer/provider browser journey with active CIS-8004 registration. Reproduce all terminal settlement paths, confirm the exact finalized events, and verify the resulting evidence from a separate environment.
+Initialization transaction `64e7dfc358e3a07fa9bf1b1577aa164781c81f3b60e7455d0ab1e9de9a956a42` was checked through Concordium’s testnet Wallet Proxy. Reproducing the deployed module from the release artifact remains a separate check. Complete and record the buyer/provider browser journey with active CIS-8004 registration. Reproduce all terminal settlement paths, confirm the exact finalized events, and verify the resulting evidence from a separate environment.
 
 The [audit](ENGINEERING_AUDIT.md) records findings and the [demo script](DEMO_SCRIPT.md) describes the walkthrough.

@@ -1,5 +1,15 @@
 # Security and trust boundaries
 
+## Pact jobs and escrow
+
+Pact uses the configured CIS-8004 registry to resolve provider ownership and payout accounts. The backend verifies account signatures and binds provider authorization to the specific job and immutable terms. The escrow contract enforces amounts, deadlines, state transitions and the committed payout recipient. Registry ownership and provider signature verification are backend responsibilities.
+
+The provider-signed delivery receipt commits to the output digest. Buyers review content against the agreement. Pact v1 has no dispute process, and after finalized delivery anyone can trigger payout when the acceptance window expires.
+
+Pact checks finalized contract events before advancing its job records. The evidence verifier can recheck chain references and the included signature, with historical credential provenance requiring independent verification. Use fixture data or faucet CCD for testnet demonstrations.
+
+## Historical dreamDEX integration
+
 Do not publish a dreamDEX security vulnerability in this repository or a public issue. The bounty requests private disclosure to `security@dreamdex.io`. Do not send private keys, environment files, session cookies, signed raw transactions or unnecessary personal data in any report.
 
 Pact uses one-use domain-bound wallet challenges, signature verification, opaque session tokens hashed in SQLite, HttpOnly/Lax cookies, exact-origin writes, input/body limits and session-owner checks. HTTPS deployments set Secure cookies. Sign-in is distinct from trading permission. Wallet signatures alone never grant the operator a new permission.
