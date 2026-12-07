@@ -140,3 +140,35 @@
 .workspace-provider-lookup .workspace-input-row button{min-height:40px}
 
 .workspace-provider-details{display:grid;gap:12px;margin:16px 0}.workspace-provider-details dt{font-weight:600}.workspace-provider-details dd{margin:4px 0 0;overflow-wrap:anywhere}.workspace-result>.workspace-primary-button{display:inline-flex}
+
+/* Shared reading and interaction styles for the workspace. */
+.workspace{--ws-ink:#162237;--ws-muted:#48576b;--ws-canvas:#f4f6fa}
+.workspace-nav-link,.workspace-back-link{font-size:14px}
+.workspace-nav-link.is-active{box-shadow:inset 3px 0 #2864dc}
+.workspace-page-heading p,.workspace-section-heading p,.workspace-panel-heading p,
+.workspace-status-card>p,.workspace-action-card p,.workspace-notice p,
+.workspace-lookup-form>small,.workspace-inline-error{font-size:14px}
+.workspace-action-card strong,.workspace-lookup-form label,
+.workspace-job-form label,.workspace-result-heading,.workspace-primary-button,
+.workspace-secondary-button,.workspace-input-row button{font-size:14px}
+.workspace-panel-heading h2,.workspace-section-heading h2{font-size:19px}
+.workspace-evidence-table p,.workspace-evidence-table span,.workspace-config-list>div,
+.workspace-provider-details,.workspace-job-meta{font-size:13px}
+.workspace-status-card>small,.workspace-result-heading span,.workspace-readonly-pill{font-size:11px}
+.workspace-input-row input,.workspace-job-form input,.workspace-job-form textarea{font-size:16px}
+.workspace-primary-button,.workspace-secondary-button,.workspace-input-row button{min-height:44px}
+.workspace-command-card code,.workspace-config-list strong,.workspace-job-meta,
+.workspace-provider-details dd{overflow-wrap:anywhere}
+.workspace-provider-details{margin:16px}
+.workspace-result>.workspace-primary-button{margin:0 16px 16px}
+.workspace :where(a,button,input,textarea):focus-visible{outline:2px solid #205ac7;outline-offset:3px}
+@media(max-width:700px){
+  .workspace-page{gap:24px}
+  .workspace-section-heading,.workspace-panel-heading{flex-wrap:wrap;gap:12px}
+  .workspace-panel,.workspace-status-card{padding:16px}
+}
+@media(prefers-reduced-motion:reduce){
+  .workspace-action-card,.workspace-sidebar,.workspace-nav-link{transition:none}
+}
+
+.workspace-job-hash summary{cursor:pointer;font-weight:650}.workspace-job-hash[open] code{display:block;margin-top:8px;overflow-wrap:anywhere}

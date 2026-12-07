@@ -13,6 +13,7 @@ export function Agents() {
   const [token, setToken] = useState("");
   const [result, setResult] = useState<ProviderLookup | null>(null);
   const [error, setError] = useState("");
+  const [clipboardStatus, setClipboardStatus] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function lookup(event: FormEvent<HTMLFormElement>) {
@@ -21,6 +22,7 @@ export function Agents() {
     setLoading(true);
     setError("");
     setResult(null);
+    setClipboardStatus("");
     try {
       setResult(await accessApi<ProviderLookup>(`/agents/${encodeURIComponent(token.trim())}`));
     } catch (cause) {
@@ -45,10 +47,18 @@ export function Agents() {
           <div className="workspace-result">
             <div className="workspace-result-heading"><ShieldCheck size={16}/><strong>Registry result</strong><span>{result.agent.status}</span></div>
             <dl className="workspace-provider-details">
-              <div><dt>Token address</dt><dd><code>{result.agent.tokenAddress}</code></dd></div>
+              <div><dt>Token address</dt><dd><code>{result.agent.tokenAddress}</code> <button type="button" className="workspace-inline-action" onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(result.agent.tokenAddress);
+                  setClipboardStatus("Token address copied.");
+                } catch {
+                  setClipboardStatus("Copy failed. Select the token address to copy it.");
+                }
+              }}>Copy token address</button></dd></div>
               <div><dt>Owner account</dt><dd><code>{result.agent.ownerAccount}</code></dd></div>
               <div><dt>Payout wallet</dt><dd>{result.agent.agentWallet ? <code>{result.agent.agentWallet}</code> : "No payout wallet registered"}</dd></div>
             </dl>
+            {clipboardStatus && <p className="workspace-provider-details" role="status">{clipboardStatus}</p>}
             {result.agent.status === "Active" && result.agent.agentWallet && (
               <Link className="workspace-primary-button" to={`/app/activity?provider=${encodeURIComponent(result.agent.tokenAddress)}`}>Create job for this provider</Link>
             )}
