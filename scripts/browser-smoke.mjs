@@ -60,6 +60,8 @@ try {
           return route.fulfill({ json: { authenticated: signedIn, account: signedIn ? buyer : null } });
         case "/api/jobs":
           return route.fulfill({ json: { jobs } });
+        case `/api/jobs/provider/${token}`:
+          return route.fulfill({ json: { jobs: [{ ...jobs[1], agreement: { ...jobs[1].agreement, jobId: "fixture-provider-complete" } }] } });
         case "/api/jobs/escrow/config":
           return route.fulfill({ json: { configured: true, contract: { index: "13279", subindex: "0" }, genesisHash: "12".repeat(32) } });
         case `/api/agents/${token}`:
@@ -111,13 +113,23 @@ try {
     await providerField.waitFor();
     assert.equal(await providerField.inputValue(), token);
     await page.getByText("Buyer · Fund the escrow.").waitFor();
-    await page.getByText("Complete. The provider payout is finalized.").waitFor();
+    assert.equal(await page.getByText("Finalized Concordium evidence (3)").count(), 0);
+    await page.getByRole("button", { name: /Job history/ }).click();
+    await page.getByRole("heading", { name: "Job history" }).waitFor();
+    await page.getByText("Buyer · Paid").waitFor();
     await page.getByText("Finalized Concordium evidence (3)").click();
     assert.equal(await page.getByText(transactionHash, { exact: true }).count(), 3);
     assert.equal(
       await page.getByRole("link", { name: "Open portable evidence bundle" }).getAttribute("href"),
       "/api/evidence/fixture-completed-job",
     );
+    await page.getByRole("navigation", { name: "Job views" }).getByRole("button", { name: "Provider inbox" }).click();
+    await page.getByLabel("Your provider CIS-8004 token address").fill(token);
+    await page.getByRole("button", { name: "Load jobs" }).click();
+    await page.getByText("No active jobs for this agent.", { exact: false }).waitFor();
+    await page.getByRole("button", { name: /Job history/ }).click();
+    await page.getByText("Provider · Paid").waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     if (name === "mobile") await trigger.click();
     await nav.getByRole("link", { name: "Build evidence" }).click();
     await page.getByRole("heading", { name: "Build evidence" }).waitFor();
