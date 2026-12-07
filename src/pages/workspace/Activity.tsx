@@ -230,6 +230,7 @@ export function ActivityPage() {
   const [providerJobs, setProviderJobs] = useState<Job[]>([]);
   const [providerLoading, setProviderLoading] = useState(false);
   const [providerLoaded, setProviderLoaded] = useState(false);
+  const [fundingAcknowledgments, setFundingAcknowledgments] = useState<Record<string, boolean>>({});
   const [escrowConfigured, setEscrowConfigured] = useState(false);
   const [escrowGenesisHash, setEscrowGenesisHash] = useState("");
   const [deliveryUris, setDeliveryUris] = useState<Record<string, string>>({});
@@ -357,6 +358,7 @@ export function ActivityPage() {
   }
 
   async function fundJob(job: Job) {
+    if (!fundingAcknowledgments[job.agreement.termsHash]) return;
     setWorking(true);
     setError("");
     setNotice("");
@@ -570,6 +572,7 @@ export function ActivityPage() {
       await request("/jobs/auth/logout", { method: "POST" });
       setSession({ authenticated: false, account: null });
       setJobs([]);
+      setFundingAcknowledgments({});
       setProviderJobs([]);
       setProviderLoaded(false);
       setProviderLookup("");
@@ -683,8 +686,9 @@ export function ActivityPage() {
             <div className="workspace-panel-heading"><span className="workspace-panel-icon"><Bot size={18}/></span><div><h2>New fixed-price job</h2><p>Connect with the buyer account. The provider owner uses a separate account to authorize the job.</p></div></div>
             <label htmlFor="job-provider">Provider CIS-8004 token address</label>
             <input id="job-provider" required minLength={20} maxLength={80} value={providerAgentId} onChange={(event) => setProviderAgentId(event.target.value)} placeholder="Paste the provider agent token address"/>
-            <label htmlFor="job-scope">Work scope</label>
-            <textarea id="job-scope" required minLength={10} maxLength={2000} rows={4} value={serviceDescription} onChange={(event) => setServiceDescription(event.target.value)} placeholder="Describe the exact output, format, and acceptance criteria."/>
+            <label htmlFor="job-scope">Work scope and acceptance criteria</label>
+            <textarea id="job-scope" required minLength={10} maxLength={2000} rows={4} value={serviceDescription} onChange={(event) => setServiceDescription(event.target.value)} aria-describedby="job-scope-guidance" placeholder="Example: one Markdown report with a feature table and two official sources."/>
+            <small id="job-scope-guidance" className="workspace-muted">Specify what the provider must deliver and what you’ll check before accepting. The provider signs these exact terms.</small>
             <div className="workspace-job-form-grid">
               <div><label htmlFor="job-amount">Price in CCD</label><input id="job-amount" required inputMode="decimal" value={amountCcd} onChange={(event) => setAmountCcd(event.target.value)} pattern="^[0-9]+(\\.[0-9]{1,6})?$"/></div>
               <div><label htmlFor="job-funding">Hours to fund</label><input id="job-funding" type="number" min="1" max="168" value={fundingHours} onChange={(event) => setFundingHours(event.target.value)}/></div>
@@ -711,7 +715,19 @@ export function ActivityPage() {
                 <div className="workspace-job-actions">
                   {job.fundingSubmission
                     ? <button className="workspace-primary-button" type="button" disabled={working} onClick={() => verifyFunding(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <RefreshCw size={15}/>} Verify funding transaction</button>
-                    : <button className="workspace-primary-button" type="button" disabled={working || !escrowConfigured} onClick={() => fundJob(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <Wallet size={15}/>} Fund escrow</button>}
+                    : (
+                      <div className="workspace-funding-review">
+                        <p><strong>Review before funding.</strong> Pact records proof of delivery. You review the work for quality. After an on-chain delivery, anyone can trigger payout once the acceptance window expires. Pact v1 has no dispute process.</p>
+                        <label>
+                          <input type="checkbox" checked={Boolean(fundingAcknowledgments[job.agreement.termsHash])} onChange={(event) => {
+                            const checked = event.target.checked;
+                            setFundingAcknowledgments((current) => ({ ...current, [job.agreement.termsHash]: checked }));
+                          }}/>
+                          I understand the timeout payout and dispute rules.
+                        </label>
+                        <button className="workspace-primary-button" type="button" disabled={working || !escrowConfigured || !fundingAcknowledgments[job.agreement.termsHash]} onClick={() => fundJob(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <Wallet size={15}/>} Fund escrow</button>
+                      </div>
+                    )}
                 </div>
               )}
               {job.status === "FUNDED" && job.fundingEvidence && (
