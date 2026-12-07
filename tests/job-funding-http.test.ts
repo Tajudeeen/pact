@@ -127,12 +127,18 @@ describe("TrustBond escrow funding API", () => {
       expect(prepared.parameters.provider_owner).toBe(owner);
       expect(prepared.parameters.job_id).toHaveLength(32);
 
-      const confirmResponse = await app.request(`/api/jobs/${agreement.jobId}/funding/confirm`, {
+      const confirmPath = `/api/jobs/${agreement.jobId}/funding/confirm`;
+      const request = {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ transactionHash: txHash }),
-      });
+      };
+      const [confirmResponse, concurrentResponse] = await Promise.all([
+        app.request(confirmPath, request),
+        app.request(confirmPath, request),
+      ]);
       expect(confirmResponse.status).toBe(200);
+      expect(concurrentResponse.status).toBe(200);
       const confirmed = await confirmResponse.json() as {
         status: string;
         job: { status: string; fundingEvidence?: { transactionHash: string; blockHash: string } };
@@ -141,6 +147,15 @@ describe("TrustBond escrow funding API", () => {
       expect(confirmed.job.status).toBe("FUNDED");
       expect(confirmed.job.fundingEvidence?.transactionHash).toBe(txHash);
       expect(confirmed.job.fundingEvidence?.blockHash).toBe(blockHash);
+      expect(await concurrentResponse.json()).toEqual(confirmed);
+      const retry = await app.request(confirmPath, request);
+      expect(retry.status).toBe(200);
+      expect(await retry.json()).toEqual(confirmed);
+      const differentHash = await app.request(confirmPath, {
+        ...request,
+        body: JSON.stringify({ transactionHash: "cc".repeat(32) }),
+      });
+      expect(differentHash.status).toBe(409);
     } finally {
       store.close();
     }

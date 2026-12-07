@@ -198,9 +198,10 @@ export class SqlJobRepository {
       const current = JSON.parse(row.state_json) as JobRecord;
       if (current.fundingSubmission && current.fundingSubmission.transactionHash !== transactionHash.toLowerCase())
         throw new JobRepositoryConflict("A different funding transaction is already attached to this job.");
+      if (current.fundingSubmission) return current;
       const next = {
         ...current,
-        fundingSubmission: current.fundingSubmission ?? {
+        fundingSubmission: {
           transactionHash: transactionHash.toLowerCase(),
           submittedAt,
         },
