@@ -172,3 +172,5 @@
 }
 
 .workspace-job-hash summary{cursor:pointer;font-weight:650}.workspace-job-hash[open] code{display:block;margin-top:8px;overflow-wrap:anywhere}
+
+.workspace-job-next{display:grid;gap:4px;margin:0;padding:12px 14px;border-left:3px solid var(--ws-blue);background:#f0f5ff;color:var(--ws-ink);font-size:14px;line-height:1.5}
