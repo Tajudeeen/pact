@@ -138,3 +138,5 @@
 .workspace-provider-lookup label{font-size:10px;font-weight:650;color:#424c5b}
 .workspace-provider-lookup .workspace-input-row input{font:11px ui-monospace,monospace}
 .workspace-provider-lookup .workspace-input-row button{min-height:40px}
+
+.workspace-provider-details{display:grid;gap:12px;margin:16px 0}.workspace-provider-details dt{font-weight:600}.workspace-provider-details dd{margin:4px 0 0;overflow-wrap:anywhere}.workspace-result>.workspace-primary-button{display:inline-flex}
