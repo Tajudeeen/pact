@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { useEffect, useState } from "react";
 import { Coins, RefreshCw, ShieldAlert } from "lucide-react";
 import { accessApi } from "../../access/api";
@@ -61,6 +62,7 @@ export function Payments() {
           <div><span>Undelivered job</span><p>If no delivery arrives by the deadline, the buyer may reclaim the escrowed funds.</p></div>
         </div>
         <div className="workspace-notice"><ShieldAlert size={17}/><p><strong>Job verification.</strong> Pact checks finalized Concordium transactions before marking a job funded or settled.</p></div>
+        <Link to="/app/activity" className="workspace-back-link">View job funding and settlement</Link>
       </section>
     </div>
   );

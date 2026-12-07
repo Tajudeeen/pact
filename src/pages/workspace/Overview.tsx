@@ -123,17 +123,29 @@ export function Overview() {
         <div>
           <div className="workspace-eyebrow">SYSTEM OVERVIEW</div>
           <h1>Workspace</h1>
-          <p>A read-only view of the identity, job, and escrow foundations for Pact.</p>
+          <p>Find a provider, agree on the work, and follow the job through testnet settlement.</p>
         </div>
-        <span className="workspace-readonly-pill">READ-ONLY STATUS</span>
       </div>
+      <section className="workspace-section">
+        <div className="workspace-section-heading">
+          <div>
+            <h2>Start here</h2>
+            <p>Use the same workspace as a buyer or a provider owner.</p>
+          </div>
+        </div>
+        <div className="workspace-action-grid">
+          <Link to="/app/agents" className="workspace-action-card"><span><Bot size={18} /></span><div><strong>Find a provider</strong><p>Check the registered owner and payout wallet.</p></div><ArrowRight size={16} /></Link>
+          <Link to="/app/verification" className="workspace-action-card"><span><ShieldCheck size={18} /></span><div><strong>Understand authorization</strong><p>See what a provider signs before a job can be funded.</p></div><ArrowRight size={16} /></Link>
+          <Link to="/app/payments" className="workspace-action-card"><span><CreditCard size={18} /></span><div><strong>Native CCD escrow</strong><p>Check the configured escrow contract and settlement rules.</p></div><ArrowRight size={16} /></Link>
+          <Link to="/app/activity" className="workspace-action-card"><span><Activity size={18} /></span><div><strong>Open jobs</strong><p>Create an agreement, open your provider inbox, or inspect a receipt.</p></div><ArrowRight size={16} /></Link>
+        </div>
+      </section>
       <section className="workspace-section">
         <div className="workspace-section-heading">
           <div>
             <h2>Service health</h2>
             <p>
-              Live response fields are shown verbatim. Endpoint availability is
-              not proof, payment success, or resource delivery.
+              Check the API connection and your wallet session.
             </p>
           </div>
         </div>
@@ -142,21 +154,7 @@ export function Overview() {
           <StatusCard title="Authenticated job API" probe={jobs} />
         </div>
       </section>
-      <section className="workspace-section">
-        <div className="workspace-section-heading">
-          <div>
-            <h2>Protocol foundations</h2>
-            <p>Inspect provider identity, job authorization, escrow implementation, and evidence status.</p>
-          </div>
-        </div>
-        <div className="workspace-action-grid">
-          <Link to="/app/agents" className="workspace-action-card"><span><Bot size={18} /></span><div><strong>Agent identity</strong><p>Resolve a CIS-8004 registration and inspect its current owner and payment wallet.</p></div><ArrowRight size={16} /></Link>
-          <Link to="/app/verification" className="workspace-action-card"><span><ShieldCheck size={18} /></span><div><strong>Identity foundation</strong><p>Inspect registry owner and payout-wallet bindings, plus the job-bound proof requirement.</p></div><ArrowRight size={16} /></Link>
-          <Link to="/app/payments" className="workspace-action-card"><span><CreditCard size={18} /></span><div><strong>Native CCD escrow</strong><p>Review the contract lifecycle and current deployment verification gap.</p></div><ArrowRight size={16} /></Link>
-          <Link to="/app/activity" className="workspace-action-card"><span><Activity size={18} /></span><div><strong>Jobs & evidence</strong><p>Review job API coverage and the remaining receipt-verification work.</p></div><ArrowRight size={16} /></Link>
-        </div>
-      </section>
-      <div className="workspace-notice"><ShieldCheck size={17} /><p><strong>Evidence before claims.</strong> A registry response is not a job receipt. A job record is not escrow funding. Only finalized contract state can prove settlement.</p></div>
+
     </div>
   );
 }

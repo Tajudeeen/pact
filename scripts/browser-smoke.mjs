@@ -33,7 +33,7 @@ try {
         case "/api/jobs":
           return route.fulfill({ json: { jobs: [] } });
         case "/api/jobs/escrow/config":
-          return route.fulfill({ json: { configured: false, genesisHash: null } });
+          return route.fulfill({ json: { configured: true, contract: { index: "13279", subindex: "0" }, genesisHash: "12".repeat(32) } });
         case `/api/agents/${token}`:
           return registryUnavailable
             ? route.fulfill({ status: 503, json: { message: "Registry temporarily unavailable." } })
@@ -48,6 +48,7 @@ try {
     await page.screenshot({ path: `${output}/${name}-landing.png` });
     await page.getByRole("main").getByRole("link", { name: "Open workspace" }).first().click();
     await page.waitForURL("**/app/overview");
+    await page.getByRole("heading", { name: "Start here" }).waitFor();
     const nav = page.getByRole("navigation", { name: "Workspace navigation" });
     const trigger = page.getByRole("button", { name: "Open navigation" });
     if (name === "mobile") {
@@ -84,8 +85,15 @@ try {
     if (name === "mobile") await trigger.click();
     await nav.getByRole("link", { name: "Build evidence" }).click();
     await page.getByRole("heading", { name: "Build evidence" }).waitFor();
+    for (const label of ["Identity", "Escrow", "Settings"]) {
+      if (name === "mobile") await trigger.click();
+      await nav.getByRole("link", { name: label, exact: true }).click();
+      await page.getByRole("heading", { name: label, exact: true, level: 1 }).waitFor();
+      if (label === "Escrow") await page.getByText("Testnet escrow configured").waitFor();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label} overflows`);
+    }
     assert.deepEqual(errors, []);
-    console.log(`PASS ${name} ${width}×${height}: navigation, wallet unavailable, refresh, registry retry, evidence route`);
+    console.log(`PASS ${name} ${width}×${height}: all workspace routes, wallet unavailable, registry retry, provider handoff, configured escrow`);
     await page.close();
   }
 } finally {

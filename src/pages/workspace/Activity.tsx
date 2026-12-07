@@ -611,7 +611,7 @@ export function ActivityPage() {
             <article className="workspace-panel workspace-job-card" key={job.agreement.jobId}>
               <div className="workspace-job-card-head"><div><span className="workspace-eyebrow">{job.status}</span><h3>{job.agreement.serviceDescription}</h3></div><span className="workspace-readonly-pill">{formatAmount(job.agreement.amountAtomic)}</span></div>
               <div className="workspace-job-meta"><span>job {short(job.agreement.jobId)}</span><span>provider {short(job.agreement.providerAgentId)}</span>{job.status === "CREATED" && <span>fund by {new Date(job.agreement.fundingDeadline).toLocaleString()}</span>}<span>delivery by {new Date(job.agreement.deliveryDeadline).toLocaleString()}</span></div>
-              <div className="workspace-job-hash"><small>TERMS HASH</small><code>{job.agreement.termsHash}</code></div>
+              <details className="workspace-job-hash"><summary>Agreement proof</summary><code>{job.agreement.termsHash}</code></details>
               <div className={job.ownerAuthorization ? "workspace-payment-state is-enabled" : "workspace-payment-state is-disabled"}><i/>{job.ownerAuthorization ? "Provider owner authorization verified" : "Awaiting provider owner authorization"}</div>
               {job.status === "CREATED" && !job.ownerAuthorization && (
                 <p className="workspace-muted">Next step: the provider owner signs this job in Provider inbox.</p>

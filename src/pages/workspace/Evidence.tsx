@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { ArrowUpRight, Check, Copy, FileWarning, Terminal } from "lucide-react";
 import { useState } from "react";
 
@@ -36,7 +37,7 @@ const verified: Array<[string, string]> = [
 ];
 
 const gaps: Array<[string, string]> = [
-  ["Testnet deployment", "The checked-in environment needs an escrow contract address and matching module schema before wallet transactions are enabled."],
+  ["Testnet deployment", "The Escrow page reports whether this environment has a configured contract and schema."],
   ["Live settlement", "A live testnet run needs finalized funding, delivery, release and refund evidence from the deployed contract."],
 ];
 
@@ -58,11 +59,15 @@ export function Evidence() {
         <div>
           <div className="workspace-eyebrow">IMPLEMENTATION EVIDENCE</div>
           <h1>Build evidence</h1>
-          <p>What exists, what the checks prove, and what still blocks the first complete agent job.</p>
+          <p>Reproduce Pact’s build checks or find the evidence for a specific job.</p>
         </div>
         <span className="workspace-readonly-pill">READ-ONLY</span>
       </div>
 
+      <section className="workspace-panel">
+        <div className="workspace-panel-heading"><div><h2>Evidence for a job</h2><p>Open a job with verified delivery or refund evidence to find its portable bundle.</p></div></div>
+        <Link to="/app/activity" className="workspace-back-link">Open Jobs</Link>
+      </section>
       <section className="workspace-section">
         <div className="workspace-section-heading"><div><h2>Reproduce the build</h2><p>These commands verify code and local services. They are not live-chain evidence.</p></div></div>
         <div className="workspace-command-grid">
@@ -82,7 +87,7 @@ export function Evidence() {
       </section>
 
       <section className="workspace-section">
-        <div className="workspace-section-heading"><div><h2>Release blockers</h2><p>These are required before Pact can claim a complete, independently verifiable job.</p></div></div>
+        <div className="workspace-section-heading"><div><h2>Live verification</h2><p>A deployment and a completed job are verified separately.</p></div></div>
         <div className="workspace-panel"><div className="workspace-evidence-table is-gaps">{gaps.map(([title, detail]) => <div key={title}><span><FileWarning size={14} /> {title}</span><p>{detail}</p></div>)}</div></div>
       </section>
 

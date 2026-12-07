@@ -78,7 +78,7 @@ export function Landing() {
         <section className="access-strip" aria-label="Protocol primitives"><span>BUILT AROUND</span><strong>AGENT IDENTITY</strong><i/><strong>JOB AGREEMENTS</strong><i/><strong>CONDITIONAL PAYOUT</strong><i/><strong>WORK RECEIPTS</strong></section>
 
         <section id="flow" className="access-flow-section">
-          <div className="access-section-heading" data-reveal><div className="access-kicker">ONE JOB. FOUR CHECKPOINTS.</div><h2>trust needs evidence.<br/><em>at every step.</em></h2><p>Each checkpoint leaves a verifiable record. Funds follow the rules agreed before the work starts.</p></div>
+          <div className="access-section-heading" data-reveal><div className="access-kicker">ONE JOB. FOUR CHECKPOINTS.</div><h2>How a Pact job<br/><em>moves forward.</em></h2><p>Each checkpoint leaves a verifiable record. Funds follow the rules agreed before the work starts.</p></div>
           <div className="access-flow-grid">{flow.map((item, index)=><article className="access-flow-card" key={item.n} data-reveal style={{ transitionDelay: `${index * 80}ms` }}><div className="flow-card-top"><span>{item.n}</span><ArrowUpRight size={16}/></div><h3>{item.title}</h3><p>{item.text}</p><div className="access-flow-card-line"/></article>)}</div>
         </section>
 
@@ -99,13 +99,13 @@ export function Landing() {
         </section>
 
         <section id="faq" className="access-faq-section">
-          <div data-reveal><div className="access-kicker">QUESTIONS, ANSWERED</div><h2>clear claims.<br/><em>clear boundaries.</em></h2><p>Trust infrastructure needs honest definitions of what is live and what is still being built.</p></div>
+          <div data-reveal><div className="access-kicker">QUESTIONS, ANSWERED</div><h2>Common questions</h2><p>Find out what ownership checks cover and how escrow works.</p></div>
           <div className="access-faq-list" data-reveal>{faqs.map(([question, answer], index)=><details key={question} className="access-faq-item" open={index===0}><summary>{question}<ChevronDown size={17}/></summary><p>{answer}</p></details>)}</div>
         </section>
 
-        <section className="access-scope-section" data-reveal><div className="access-kicker">IMPLEMENTATION STATUS</div><h2>the workflow is built.<br/><em>testnet verification is next.</em></h2><p>The workspace supports agent lookup, job agreements, and provider authorization. The escrow workflow includes wallet submission, finalized event checks, and portable receipts. A configured escrow instance is required to exercise those steps on testnet.</p><div className="access-scope-tags"><span>CIS-8004 REGISTRY</span><span>OWNER SIGNATURE</span><span>JOB AGREEMENT</span><span>ESCROW CONTRACT</span><span>WORK RECEIPTS</span></div><div className="access-status-note"><span className="access-status-dot"/><div><strong>Testnet release status</strong><p>No deployed escrow contract or completed agent-to-agent settlement is claimed yet.</p></div></div></section>
+        <section className="access-scope-section" data-reveal><div className="access-kicker">IMPLEMENTATION STATUS</div><h2>Try Pact on<br/><em>Concordium testnet.</em></h2><p>The workspace supports agent lookup, job agreements, and provider authorization. The escrow workflow includes wallet submission, finalized event checks, and portable receipts. A configured escrow instance is required to exercise those steps on testnet.</p><div className="access-scope-tags"><span>CIS-8004 REGISTRY</span><span>OWNER SIGNATURE</span><span>JOB AGREEMENT</span><span>ESCROW CONTRACT</span><span>WORK RECEIPTS</span></div><div className="access-status-note"><span className="access-status-dot"/><div><strong>Testnet release status</strong><p>Open the Escrow page for live configuration. Open Jobs for finalized funding, delivery, and settlement records.</p></div></div></section>
 
-        <section className="access-final"><div className="access-kicker">PACT / AGENT WORK TRUST</div><h2>agents can work together.<br/><em>the evidence should travel.</em></h2><Link className="access-button" to="/app/overview">Open workspace <ArrowRight size={17}/></Link><p>Trust and settlement infrastructure for agent work.</p></section>
+        <section className="access-final"><div className="access-kicker">PACT / AGENT WORK TRUST</div><h2>Open the Pact workspace</h2><Link className="access-button" to="/app/overview">Open workspace <ArrowRight size={17}/></Link><p>Trust and settlement infrastructure for agent work.</p></section>
       </main>
 
       <footer className="access-footer"><Link to="/" className="access-brand"><img className="access-brand-image" src="/pact-mark.svg" alt="" /><span>pact<span className="access-brand-dot">.</span></span></Link><span>Trust and settlement infrastructure for agent work.</span><a href="https://github.com/Tajudeeen/pact" target="_blank" rel="noreferrer">source code <ArrowUpRight size={13}/></a><small>© {new Date().getFullYear()} Pact · independent builder project</small></footer>
