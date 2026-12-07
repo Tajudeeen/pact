@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router";
 import { Activity, Bot, CheckCircle2, CircleAlert, LoaderCircle, Plus, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
 
 type WalletApi = {
@@ -140,14 +141,17 @@ async function sendEscrowUpdate(
 }
 
 export function ActivityPage() {
+  const [searchParams] = useSearchParams();
+  const requestedProvider = searchParams.get("provider") ?? "";
+  const prefilledProvider = /^[1-9A-HJ-NP-Za-km-z]{20,80}$/.test(requestedProvider) ? requestedProvider : "";
   const [session, setSession] = useState<Session>({ authenticated: false, account: null });
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [showCreate, setShowCreate] = useState(false);
-  const [providerAgentId, setProviderAgentId] = useState("");
+  const [showCreate, setShowCreate] = useState(Boolean(prefilledProvider));
+  const [providerAgentId, setProviderAgentId] = useState(prefilledProvider);
   const [serviceDescription, setServiceDescription] = useState("");
   const pendingCreate = useRef<{ draft: string; key: string; body: string } | null>(null);
   const [amountCcd, setAmountCcd] = useState("1");
@@ -555,7 +559,7 @@ export function ActivityPage() {
         <div>
           <div className="workspace-eyebrow">JOB AGREEMENTS · CONCORDIUM TESTNET</div>
           <h1>Jobs</h1>
-          <p>Create fixed-price agreements and inspect the records tied to your Concordium account.</p>
+          <p>Create a job as the buyer or open the provider inbox to authorize an agreement.</p>
         </div>
         <span className="workspace-readonly-pill">{escrowConfigured ? "CONCORDIUM TESTNET CONFIGURED" : "ESCROW CONTRACT NOT CONFIGURED"}</span>
       </div>
@@ -582,20 +586,20 @@ export function ActivityPage() {
           {session.authenticated && <button type="button" className="workspace-primary-button" onClick={() => setShowCreate((value) => !value)}><Plus size={15}/>{showCreate ? "Close form" : "Create job"}</button>}
         </div>
 
-        {showCreate && (
+        {showCreate && session.authenticated && (
           <form className="workspace-panel workspace-job-form" onSubmit={createJob}>
-            <div className="workspace-panel-heading"><span className="workspace-panel-icon"><Bot size={18}/></span><div><h2>New fixed-price job</h2><p>The provider must have an active CIS-8004 registration and a valid registered payout wallet.</p></div></div>
+            <div className="workspace-panel-heading"><span className="workspace-panel-icon"><Bot size={18}/></span><div><h2>New fixed-price job</h2><p>Connect with the buyer account. The provider owner uses a separate account to authorize the job.</p></div></div>
             <label htmlFor="job-provider">Provider CIS-8004 token address</label>
             <input id="job-provider" required minLength={20} maxLength={80} value={providerAgentId} onChange={(event) => setProviderAgentId(event.target.value)} placeholder="Paste the provider agent token address"/>
             <label htmlFor="job-scope">Work scope</label>
             <textarea id="job-scope" required minLength={10} maxLength={2000} rows={4} value={serviceDescription} onChange={(event) => setServiceDescription(event.target.value)} placeholder="Describe the exact output, format, and acceptance criteria."/>
             <div className="workspace-job-form-grid">
               <div><label htmlFor="job-amount">Price in CCD</label><input id="job-amount" required inputMode="decimal" value={amountCcd} onChange={(event) => setAmountCcd(event.target.value)} pattern="^[0-9]+(\\.[0-9]{1,6})?$"/></div>
-              <div><label htmlFor="job-funding">Funding window, hours</label><input id="job-funding" type="number" min="1" max="168" value={fundingHours} onChange={(event) => setFundingHours(event.target.value)}/></div>
-              <div><label htmlFor="job-delivery">Delivery window, days after funding cutoff</label><input id="job-delivery" type="number" min="1" max="90" value={deliveryDays} onChange={(event) => setDeliveryDays(event.target.value)}/></div>
-              <div><label htmlFor="job-acceptance">Acceptance window, hours</label><input id="job-acceptance" type="number" min="1" max="168" value={acceptanceHours} onChange={(event) => setAcceptanceHours(event.target.value)}/></div>
+              <div><label htmlFor="job-funding">Hours to fund</label><input id="job-funding" type="number" min="1" max="168" value={fundingHours} onChange={(event) => setFundingHours(event.target.value)}/></div>
+              <div><label htmlFor="job-delivery">Days to deliver after funding deadline</label><input id="job-delivery" type="number" min="1" max="90" value={deliveryDays} onChange={(event) => setDeliveryDays(event.target.value)}/></div>
+              <div><label htmlFor="job-acceptance">Hours to accept after delivery</label><input id="job-acceptance" type="number" min="1" max="168" value={acceptanceHours} onChange={(event) => setAcceptanceHours(event.target.value)}/></div>
             </div>
-            <div className="workspace-notice"><ShieldCheck size={16}/><p>Creating a job stores an immutable agreement and terms hash. It does not move CCD or authorize the provider owner.</p></div>
+            <div className="workspace-notice"><ShieldCheck size={16}/><p>Creating the agreement saves the terms. The provider owner signs it before funding can begin.</p></div>
             <button className="workspace-primary-button" type="submit" disabled={working}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <Plus size={15}/>} Create agreement</button>
           </form>
         )}
@@ -606,9 +610,12 @@ export function ActivityPage() {
           : <div className="workspace-job-list">{jobs.map((job) => (
             <article className="workspace-panel workspace-job-card" key={job.agreement.jobId}>
               <div className="workspace-job-card-head"><div><span className="workspace-eyebrow">{job.status}</span><h3>{job.agreement.serviceDescription}</h3></div><span className="workspace-readonly-pill">{formatAmount(job.agreement.amountAtomic)}</span></div>
-              <div className="workspace-job-meta"><span>job {short(job.agreement.jobId)}</span><span>provider {short(job.agreement.providerAgentId)}</span><span>delivery by {new Date(job.agreement.deliveryDeadline).toLocaleString()}</span></div>
+              <div className="workspace-job-meta"><span>job {short(job.agreement.jobId)}</span><span>provider {short(job.agreement.providerAgentId)}</span>{job.status === "CREATED" && <span>fund by {new Date(job.agreement.fundingDeadline).toLocaleString()}</span>}<span>delivery by {new Date(job.agreement.deliveryDeadline).toLocaleString()}</span></div>
               <div className="workspace-job-hash"><small>TERMS HASH</small><code>{job.agreement.termsHash}</code></div>
               <div className={job.ownerAuthorization ? "workspace-payment-state is-enabled" : "workspace-payment-state is-disabled"}><i/>{job.ownerAuthorization ? "Provider owner authorization verified" : "Awaiting provider owner authorization"}</div>
+              {job.status === "CREATED" && !job.ownerAuthorization && (
+                <p className="workspace-muted">Next step: the provider owner signs this job in Provider inbox.</p>
+              )}
               {job.status === "CREATED" && job.ownerAuthorization && (
                 <div className="workspace-job-actions">
                   {job.fundingSubmission

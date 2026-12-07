@@ -21,18 +21,23 @@ try {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     let registryUnavailable = true;
+    let signedIn = false;
+    const buyer = "fixture-buyer";
+    const provider = "fixture-provider";
     await page.route("**/api/**", (route) => {
       switch (new URL(route.request().url()).pathname) {
         case "/api/health":
           return route.fulfill({ json: { status: "ok", storage: "ready" } });
         case "/api/jobs/auth/session":
-          return route.fulfill({ json: { authenticated: false, account: null } });
+          return route.fulfill({ json: { authenticated: signedIn, account: signedIn ? buyer : null } });
+        case "/api/jobs":
+          return route.fulfill({ json: { jobs: [] } });
         case "/api/jobs/escrow/config":
           return route.fulfill({ json: { configured: false, genesisHash: null } });
         case `/api/agents/${token}`:
           return registryUnavailable
             ? route.fulfill({ status: 503, json: { message: "Registry temporarily unavailable." } })
-            : route.fulfill({ json: { agent: { tokenAddress: token, status: "active" } } });
+            : route.fulfill({ json: { agent: { tokenAddress: token, status: "Active", ownerAccount: provider, agentWallet: provider } } });
         default:
           return route.fulfill({ status: 404, json: { code: "UNKNOWN_TEST_ROUTE" } });
       }
@@ -70,7 +75,12 @@ try {
     await page.getByRole("alert").getByText("Registry temporarily unavailable.").waitFor();
     registryUnavailable = false;
     await page.getByRole("button", { name: "Inspect agent" }).click();
-    await page.getByText("Trusted registry response").waitFor();
+    await page.getByText("Registry result").waitFor();
+    signedIn = true;
+    await page.getByRole("link", { name: "Create job for this provider" }).click();
+    const providerField = page.getByLabel("Provider CIS-8004 token address", { exact: true });
+    await providerField.waitFor();
+    assert.equal(await providerField.inputValue(), token);
     if (name === "mobile") await trigger.click();
     await nav.getByRole("link", { name: "Build evidence" }).click();
     await page.getByRole("heading", { name: "Build evidence" }).waitFor();
