@@ -24,6 +24,34 @@ try {
     let signedIn = false;
     const buyer = "fixture-buyer";
     const provider = "fixture-provider";
+    const deadline = new Date(Date.now() + 86_400_000).toISOString();
+    const transactionHash = "ab".repeat(32);
+    const evidence = { transactionHash, blockHash: "cd".repeat(32), verifiedAt: deadline };
+    const agreement = {
+      jobId: "fixture-job",
+      buyerAccount: buyer,
+      providerAgentId: token,
+      providerOwnerAccount: provider,
+      providerWallet: provider,
+      serviceDescription: "Test research report",
+      amountAtomic: "1000000",
+      termsHash: "0x" + "12".repeat(32),
+      fundingDeadline: deadline,
+      deliveryDeadline: deadline,
+    };
+    const jobs = [
+      { status: "CREATED", agreement, events: [], ownerAuthorization: { account: provider } },
+      {
+        status: "RELEASED",
+        events: [],
+        agreement: { ...agreement, jobId: "fixture-completed-job" },
+        ownerAuthorization: { account: provider },
+        fundingEvidence: evidence,
+        deliveryEvidence: evidence,
+        settlementEvidence: evidence,
+        deliveryReceipt: { outputUri: "https://example.org/report.md" },
+      },
+    ];
     await page.route("**/api/**", (route) => {
       switch (new URL(route.request().url()).pathname) {
         case "/api/health":
@@ -31,7 +59,7 @@ try {
         case "/api/jobs/auth/session":
           return route.fulfill({ json: { authenticated: signedIn, account: signedIn ? buyer : null } });
         case "/api/jobs":
-          return route.fulfill({ json: { jobs: [] } });
+          return route.fulfill({ json: { jobs } });
         case "/api/jobs/escrow/config":
           return route.fulfill({ json: { configured: true, contract: { index: "13279", subindex: "0" }, genesisHash: "12".repeat(32) } });
         case `/api/agents/${token}`:
@@ -82,6 +110,14 @@ try {
     const providerField = page.getByLabel("Provider CIS-8004 token address", { exact: true });
     await providerField.waitFor();
     assert.equal(await providerField.inputValue(), token);
+    await page.getByText("Buyer · Fund the escrow.").waitFor();
+    await page.getByText("Complete. The provider payout is finalized.").waitFor();
+    await page.getByText("Finalized Concordium evidence (3)").click();
+    assert.equal(await page.getByText(transactionHash, { exact: true }).count(), 3);
+    assert.equal(
+      await page.getByRole("link", { name: "Open portable evidence bundle" }).getAttribute("href"),
+      "/api/evidence/fixture-completed-job",
+    );
     if (name === "mobile") await trigger.click();
     await nav.getByRole("link", { name: "Build evidence" }).click();
     await page.getByRole("heading", { name: "Build evidence" }).waitFor();

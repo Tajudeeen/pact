@@ -60,6 +60,62 @@ type Job = {
   };
 };
 
+function jobNextStep(job: Job, configured: boolean) {
+  if (job.status === "RELEASED") return "Complete. The provider payout is finalized.";
+  if (job.status === "REFUNDED") return "Complete. The buyer refund is finalized.";
+  if (job.fundingSubmission && !job.fundingEvidence) return "Buyer · Verify the funding transaction after finality.";
+  if (job.deliverySubmission && !job.deliveryEvidence) return "Provider · Verify the delivery transaction after finality.";
+  if (job.settlementSubmission && !job.settlementEvidence) return "Wait for the settlement transaction to finalize.";
+  if (job.refundSubmission && !job.refundEvidence) return "Buyer · Verify the refund transaction after finality.";
+  if (job.status === "CREATED") {
+    if (Date.now() > Date.parse(job.agreement.fundingDeadline)) return "The funding deadline has passed.";
+    if (!job.ownerAuthorization) return "Provider owner · Sign the agreement in Provider inbox.";
+    return configured ? "Buyer · Fund the escrow." : "Funding is paused until escrow is available.";
+  }
+  if (job.status === "FUNDED") {
+    if (Date.now() > Date.parse(job.agreement.deliveryDeadline)) return "Buyer · Request a refund if delivery was missed.";
+    return job.deliveryReceipt ? "Provider · Submit the signed delivery on-chain." : "Provider owner · Sign the delivery receipt.";
+  }
+  if (job.status === "DELIVERED") {
+    return job.acceptanceDeadline && Date.now() > Date.parse(job.acceptanceDeadline)
+      ? "Buyer or provider · Trigger the timeout release."
+      : "Buyer · Review the deliverable and accept it to release payment.";
+  }
+  return "Check the agreement and its latest transaction status.";
+}
+
+function JobEvidence({ job }: { job: Job }) {
+  const entries = [
+    ["Funding", job.fundingEvidence],
+    ["Delivery", job.deliveryEvidence],
+    ["Payout", job.settlementEvidence],
+    ["Refund", job.refundEvidence],
+  ] as const;
+  const finalized = entries.filter(([, evidence]) => evidence);
+  if (!finalized.length) return null;
+  const bundleAvailable = (job.deliveryReceipt && job.deliveryEvidence) || job.refundEvidence;
+  return (
+    <details className="workspace-job-hash">
+      <summary>Finalized Concordium evidence ({finalized.length})</summary>
+      <dl className="workspace-provider-details">
+        {finalized.map(([label, evidence]) => evidence && (
+          <div key={label}>
+            <dt>{label} transaction</dt>
+            <dd><code>{evidence.transactionHash}</code></dd>
+            <dt>Finalized block</dt>
+            <dd><code>{evidence.blockHash}</code></dd>
+          </div>
+        ))}
+      </dl>
+      {bundleAvailable && (
+        <a className="workspace-deliverable-link" href={`/api/evidence/${encodeURIComponent(job.agreement.jobId)}`} target="_blank" rel="noreferrer">
+          Open portable evidence bundle
+        </a>
+      )}
+    </details>
+  );
+}
+
 type Session = { authenticated: boolean; account: string | null };
 type ApiError = { code?: string; message?: string };
 type PreparedEscrowCall = {
@@ -613,9 +669,8 @@ export function ActivityPage() {
               <div className="workspace-job-meta"><span>job {short(job.agreement.jobId)}</span><span>provider {short(job.agreement.providerAgentId)}</span>{job.status === "CREATED" && <span>fund by {new Date(job.agreement.fundingDeadline).toLocaleString()}</span>}<span>delivery by {new Date(job.agreement.deliveryDeadline).toLocaleString()}</span></div>
               <details className="workspace-job-hash"><summary>Agreement proof</summary><code>{job.agreement.termsHash}</code></details>
               <div className={job.ownerAuthorization ? "workspace-payment-state is-enabled" : "workspace-payment-state is-disabled"}><i/>{job.ownerAuthorization ? "Provider owner authorization verified" : "Awaiting provider owner authorization"}</div>
-              {job.status === "CREATED" && !job.ownerAuthorization && (
-                <p className="workspace-muted">Next step: the provider owner signs this job in Provider inbox.</p>
-              )}
+              <p className="workspace-job-next"><strong>Next step</strong> {jobNextStep(job, escrowConfigured)}</p>
+              <JobEvidence job={job} />
               {job.status === "CREATED" && job.ownerAuthorization && (
                 <div className="workspace-job-actions">
                   {job.fundingSubmission
@@ -630,7 +685,6 @@ export function ActivityPage() {
                 <div className="workspace-payment-state is-enabled"><i/> Delivery finalized on Concordium · {short(job.deliveryEvidence.transactionHash)}</div>
               )}
               {job.deliveryReceipt && <a className="workspace-deliverable-link" href={job.deliveryReceipt.outputUri} target="_blank" rel="noreferrer">Open provider-signed deliverable</a>}
-              {(job.deliveryEvidence || job.refundEvidence) && <a className="workspace-deliverable-link" href={`/api/evidence/${encodeURIComponent(job.agreement.jobId)}`} target="_blank" rel="noreferrer">Open portable evidence bundle</a>}
               {job.status === "RELEASED" && job.settlementEvidence && (
                 <div className="workspace-payment-state is-enabled"><i/> Provider payout finalized · {short(job.settlementEvidence.transactionHash)}</div>
               )}
@@ -655,7 +709,7 @@ export function ActivityPage() {
               )}
               {job.status === "FUNDED" && job.deliverySubmission && <small className="workspace-muted">A provider delivery transaction is pending finality. Reconcile it before attempting a refund.</small>}
               {!escrowConfigured && job.status === "CREATED" && <small className="workspace-muted">The escrow contract address and module schema must be configured before this job can be funded.</small>}
-              <div className="workspace-job-events">{job.events.length ? job.events.map((item, index) => <span key={index}>{item.type} · {new Date(item.at).toLocaleString()}</span>) : <span>Agreement created · awaiting job-bound owner authorization and escrow funding</span>}</div>
+              <div className="workspace-job-events">{job.events.length ? job.events.map((item, index) => <span key={index}>{item.type} · {new Date(item.at).toLocaleString()}</span>) : <span>Agreement created</span>}</div>
             </article>
           ))}</div>}
       </section>
@@ -676,6 +730,8 @@ export function ActivityPage() {
             <article className="workspace-panel workspace-job-card" key={job.agreement.jobId}>
               <div className="workspace-job-card-head"><div><span className="workspace-eyebrow">{job.status}</span><h3>{job.agreement.serviceDescription}</h3></div><span className="workspace-readonly-pill">{formatAmount(job.agreement.amountAtomic)}</span></div>
               <div className="workspace-job-meta"><span>job {short(job.agreement.jobId)}</span><span>buyer {short(job.agreement.buyerAccount)}</span><span>terms {short(job.agreement.termsHash)}</span></div>
+              <p className="workspace-job-next"><strong>Next step</strong> {jobNextStep(job, escrowConfigured)}</p>
+              <JobEvidence job={job} />
               {job.ownerAuthorization
                 ? <div className="workspace-payment-state is-enabled"><i/> Owner authorization verified</div>
                 : <button className="workspace-primary-button" type="button" disabled={working || session.account !== job.agreement.providerOwnerAccount} onClick={() => authorizeProviderJob(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <ShieldCheck size={15}/>} Sign job authorization</button>}
@@ -707,7 +763,6 @@ export function ActivityPage() {
                 <>
                   <div className="workspace-payment-state is-enabled"><i/> Provider-signed receipt verified · SHA-256 {short(job.deliveryReceipt.outputDigest)}</div>
                   <a className="workspace-deliverable-link" href={job.deliveryReceipt.outputUri} target="_blank" rel="noreferrer">Open signed deliverable</a>
-                  {(job.deliveryEvidence || job.refundEvidence) && <a className="workspace-deliverable-link" href={`/api/evidence/${encodeURIComponent(job.agreement.jobId)}`} target="_blank" rel="noreferrer">Open portable evidence bundle</a>}
                 </>
               )}
               {job.status === "FUNDED" && job.deliveryReceipt && (
@@ -735,7 +790,6 @@ export function ActivityPage() {
                       : null}
                 </div>
               )}
-              <small className="workspace-muted">The provider-owner signature authorizes this job's exact terms and delivery evidence. Concordium contract calls handle funding and settlement separately.</small>
             </article>
           ))}</div>}
         </section>
