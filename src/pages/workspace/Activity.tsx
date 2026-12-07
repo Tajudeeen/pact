@@ -175,7 +175,7 @@ function short(value: string) {
   return value.length > 18 ? `${value.slice(0, 9)}…${value.slice(-6)}` : value;
 }
 
-async function sendEscrowUpdate(
+export async function sendEscrowUpdate(
   account: string,
   prepared: PreparedEscrowCall,
   expectedGenesisHash: string,
@@ -193,13 +193,13 @@ async function sendEscrowUpdate(
     account,
     2,
     {
-      amount: { "@type": "ccd_ccd_amount", value: prepared.amountMicroCcd },
+      amount: { microCcdAmount: BigInt(prepared.amountMicroCcd) },
       address: {
-        "@type": "ccd_contract_address",
-        value: { index: prepared.contract.index, subindex: prepared.contract.subindex },
+        index: BigInt(prepared.contract.index),
+        subindex: BigInt(prepared.contract.subindex),
       },
-      receiveName: { "@type": "ccd_receive_name", value: prepared.receiveName },
-      maxContractExecutionEnergy: { "@type": "ccd_energy", value: "50000" },
+      receiveName: prepared.receiveName,
+      maxContractExecutionEnergy: 50_000n,
     },
     parameters,
     prepared.schemaBase64,
