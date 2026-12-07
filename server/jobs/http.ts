@@ -16,7 +16,7 @@ import {
   type ConcordiumContractAddress,
   type ConcordiumSubmissionStatus,
 } from "./concordium-chain";
-import type { JobChainEvidence, JobDeliveryReceipt } from "./domain";
+import type { JobChainEvidence, JobDeliveryReceipt, JobRecord } from "./domain";
 
 const TESTNET = "ccd:4221332d34e1694168c2a0c0b3fd0f27" as const;
 
@@ -430,6 +430,15 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
     const record = repository.get(jobId);
     if (!record || record.agreement.buyerAccount !== principal.account)
       return c.json({ code: "NOT_FOUND", message: "Job not found." }, 404);
+    const transactionHash = parsed.data.transactionHash.toLowerCase();
+    const verifiedResponse = (job: JobRecord) => {
+      c.header("Cache-Control", "no-store");
+      return c.json({ status: "verified", job });
+    };
+    if (record.fundingEvidence?.transactionHash === transactionHash)
+      return verifiedResponse(record);
+    if (record.fundingSubmission && record.fundingSubmission.transactionHash !== transactionHash)
+      return c.json({ code: "FUNDING_HASH_CONFLICT", message: "This job is tracking a different funding transaction. Refresh the job and verify the saved transaction." }, 409);
     if (record.status !== "CREATED" || !record.ownerAuthorization)
       return c.json({ code: "JOB_NOT_FUNDABLE", message: "This job is not ready for funding." }, 409);
     if (!deps.chain?.blockInfo || !deps.escrow?.contract.index)
@@ -450,74 +459,81 @@ export function createJobHttpRoutes(deps: JobHttpDependencies) {
       record.ownerAuthorization.termsHash !== record.agreement.termsHash
     ) return c.json({ code: "PROVIDER_BINDING_CHANGED", message: "The provider registration or owner authorization changed before funding could be verified." }, 409);
 
-    const status = await deps.chain.submissionStatus(parsed.data.transactionHash);
-    const submittedAt = now().toISOString();
-    const existingSubmission = record.fundingSubmission;
-    if (status.status === "absent") {
-      if (!existingSubmission) {
-        repository.attachFundingSubmission(jobId, parsed.data.transactionHash, submittedAt);
-        return c.json({ status: "pending", job: repository.get(jobId) }, 202);
-      }
-      if (existingSubmission.transactionHash === parsed.data.transactionHash.toLowerCase()) {
-        if (now().getTime() - Date.parse(existingSubmission.submittedAt) < 120_000)
-          return c.json({ status: "pending", job: record }, 202);
-        repository.clearFundingSubmission(jobId, parsed.data.transactionHash, submittedAt);
-      }
-      return c.json({ code: "TRANSACTION_NOT_FOUND", message: "Concordium does not know this transaction hash. The pending submission was cleared so you can submit again." }, 409);
-    }
-    repository.attachFundingSubmission(jobId, parsed.data.transactionHash, submittedAt);
-    if (status.status === "received" || status.status === "committed")
-      return c.json({ status: "pending", job: repository.get(jobId) }, 202);
-    if (status.status !== "finalized")
-      return c.json({ code: "TRANSACTION_NOT_FINALIZED", message: "Concordium has not finalized this transaction yet." }, 409);
-    if (status.outcome === "reject") {
-      repository.clearFundingSubmission(jobId, parsed.data.transactionHash, submittedAt);
-      return c.json({ code: "FUNDING_TRANSACTION_REJECTED", message: "Concordium finalized this funding transaction as rejected. You can submit a corrected transaction." }, 422);
-    }
-
-    if (
-      status.transactionHash &&
-      status.transactionHash.toLowerCase() !== parsed.data.transactionHash.toLowerCase()
-    ) return c.json({ code: "TRANSACTION_HASH_MISMATCH", message: "The Wallet Proxy returned a different transaction hash." }, 422);
-
-    let verified;
     try {
-      verified = verifyFundedSubmission({
-        ...status,
-        transactionHash: parsed.data.transactionHash.toLowerCase(),
-      }, {
-        jobId: record.agreement.jobId,
-        termsHash: record.agreement.termsHash,
-        providerAgentId: record.agreement.providerAgentId,
-        buyerAccount: record.agreement.buyerAccount,
-        providerAccount: record.agreement.providerWallet,
-        providerOwnerAccount: record.agreement.providerOwnerAccount,
-        amountMicroCcd: record.agreement.amountAtomic,
-        contract: deps.escrow.contract,
-      });
-    } catch (error) {
-      return c.json({
-        code: "FUNDING_EVIDENCE_MISMATCH",
-        message: error instanceof Error ? error.message : "The finalized transaction did not match the Pact agreement.",
-      }, 422);
-    }
+      const status = await deps.chain.submissionStatus(parsed.data.transactionHash);
+      const submittedAt = now().toISOString();
+      const existingSubmission = record.fundingSubmission;
+      if (status.status === "absent") {
+        if (!existingSubmission) {
+          repository.attachFundingSubmission(jobId, parsed.data.transactionHash, submittedAt);
+          return c.json({ status: "pending", job: repository.get(jobId) }, 202);
+        }
+        if (existingSubmission.transactionHash === parsed.data.transactionHash.toLowerCase()) {
+          if (now().getTime() - Date.parse(existingSubmission.submittedAt) < 120_000)
+            return c.json({ status: "pending", job: record }, 202);
+          repository.clearFundingSubmission(jobId, parsed.data.transactionHash, submittedAt);
+        }
+        return c.json({ code: "TRANSACTION_NOT_FOUND", message: "Concordium does not know this transaction hash. The pending submission was cleared so you can submit again." }, 409);
+      }
+      repository.attachFundingSubmission(jobId, parsed.data.transactionHash, submittedAt);
+      if (status.status === "received" || status.status === "committed")
+        return c.json({ status: "pending", job: repository.get(jobId) }, 202);
+      if (status.status !== "finalized")
+        return c.json({ code: "TRANSACTION_NOT_FINALIZED", message: "Concordium has not finalized this transaction yet." }, 409);
+      if (status.outcome === "reject") {
+        repository.clearFundingSubmission(jobId, parsed.data.transactionHash, submittedAt);
+        return c.json({ code: "FUNDING_TRANSACTION_REJECTED", message: "Concordium finalized this funding transaction as rejected. You can submit a corrected transaction." }, 422);
+      }
 
-    const block = await deps.chain.blockInfo(verified.blockHash);
-    const evidence: JobChainEvidence = {
-      transactionHash: verified.transactionHash,
-      blockHash: verified.blockHash,
-      contract: verified.contract,
-      receiveName: verified.receiveName,
-      eventHex: verified.eventHex,
-      verifiedAt: now().toISOString(),
-    };
-    const funded = repository.transition(jobId, "CREATED", {
-      type: "FUND",
-      at: new Date(block.blockSlotTime).toISOString(),
-      transactionRef: evidence.transactionHash,
-    }, evidence);
-    c.header("Cache-Control", "no-store");
-    return c.json({ status: "verified", job: funded });
+      if (
+        status.transactionHash &&
+        status.transactionHash.toLowerCase() !== parsed.data.transactionHash.toLowerCase()
+      ) return c.json({ code: "TRANSACTION_HASH_MISMATCH", message: "The Wallet Proxy returned a different transaction hash." }, 422);
+
+      let verified;
+      try {
+        verified = verifyFundedSubmission({
+          ...status,
+          transactionHash: parsed.data.transactionHash.toLowerCase(),
+        }, {
+          jobId: record.agreement.jobId,
+          termsHash: record.agreement.termsHash,
+          providerAgentId: record.agreement.providerAgentId,
+          buyerAccount: record.agreement.buyerAccount,
+          providerAccount: record.agreement.providerWallet,
+          providerOwnerAccount: record.agreement.providerOwnerAccount,
+          amountMicroCcd: record.agreement.amountAtomic,
+          contract: deps.escrow.contract,
+        });
+      } catch (error) {
+        return c.json({
+          code: "FUNDING_EVIDENCE_MISMATCH",
+          message: error instanceof Error ? error.message : "The finalized transaction did not match the Pact agreement.",
+        }, 422);
+      }
+
+      const block = await deps.chain.blockInfo(verified.blockHash);
+      const evidence: JobChainEvidence = {
+        transactionHash: verified.transactionHash,
+        blockHash: verified.blockHash,
+        contract: verified.contract,
+        receiveName: verified.receiveName,
+        eventHex: verified.eventHex,
+        verifiedAt: now().toISOString(),
+      };
+      const funded = repository.transition(jobId, "CREATED", {
+        type: "FUND",
+        at: new Date(block.blockSlotTime).toISOString(),
+        transactionRef: evidence.transactionHash,
+      }, evidence);
+      return verifiedResponse(funded);
+    } catch (error) {
+      if (!(error instanceof JobRepositoryConflict)) throw error;
+      const latest = repository.get(jobId);
+      if (latest?.fundingEvidence?.transactionHash === transactionHash)
+        return verifiedResponse(latest);
+      throw error;
+    }
   });
 
   app.post("/api/jobs/:jobId/delivery/receipt/challenge", async (c) => {
