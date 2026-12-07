@@ -181,3 +181,9 @@
 .workspace-job-views button[aria-pressed=true]{font-weight:700}
 .workspace-job-views button span{margin-left:4px}
 .workspace-history-inbox{display:inline;min-height:24px;padding:0;text-decoration:underline;font-size:inherit}
+
+.workspace-footer{align-items:center;color:var(--ws-muted);font-size:13px}
+.workspace-footer nav{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
+.workspace-footer a{display:inline-flex;align-items:center;gap:4px;color:var(--ws-muted);text-decoration:none}
+.workspace-footer a:hover{text-decoration:underline;color:var(--ws-blue)}
+.workspace-payment-state.is-enabled{border-color:#b9dfd0}
