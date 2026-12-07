@@ -12,7 +12,10 @@ export class DurableSqlDatabase implements SqlDatabase {
       run: (...values: SqlValue[]) => {
         const cursor = this.sql.exec(query, ...values);
         cursor.toArray();
-        return { changes: cursor.rowsWritten };
+        // Cloudflare counts index writes in rowsWritten. Repositories need
+        // SQLite's count of table rows affected by the statement.
+        if (cursor.rowsWritten === 0) return { changes: 0 };
+        return { changes: this.sql.exec<{ count: number }>("SELECT changes() AS count").one().count };
       },
     };
   }
