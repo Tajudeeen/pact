@@ -208,12 +208,15 @@ async function sendEscrowUpdate(
 }
 
 export function ActivityPage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedJob = searchParams.get("review") ?? "";
+  const reviewJobId = /^[a-zA-Z0-9_-]{1,100}$/.test(requestedJob) ? requestedJob : "";
+  const [reviewJob, setReviewJob] = useState<Job | null>(null);
   const requestedProvider = searchParams.get("provider") ?? "";
   const prefilledProvider = /^[1-9A-HJ-NP-Za-km-z]{20,80}$/.test(requestedProvider) ? requestedProvider : "";
   const [session, setSession] = useState<Session>({ authenticated: false, account: null });
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [view, setView] = useState<JobsView>("buyer");
+  const [view, setView] = useState<JobsView>(reviewJobId ? "provider" : "buyer");
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
@@ -258,6 +261,48 @@ export function ActivityPage() {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  const readReviewJob = useCallback(async (signal?: AbortSignal) => {
+    const result = await request<{ job: Job }>(`/jobs/${encodeURIComponent(reviewJobId)}`, { signal });
+    if (result.job.agreement.providerOwnerAccount !== session.account) {
+      throw new Error("Connect the provider owner account to review this agreement.");
+    }
+    return result.job;
+  }, [reviewJobId, session.account]);
+
+  useEffect(() => {
+    setReviewJob(null);
+    if (!reviewJobId || !session.account) {
+      setProviderLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setView("provider");
+    setProviderLoading(true);
+    void readReviewJob(controller.signal)
+      .then((job) => { if (!controller.signal.aborted) setReviewJob(job); })
+      .catch((cause: Error) => {
+        if (!controller.signal.aborted) {
+          setError(cause.message === "Job not found."
+            ? "This agreement is unavailable to the connected account. Connect the provider owner account."
+            : cause.message);
+        }
+      })
+      .finally(() => { if (!controller.signal.aborted) setProviderLoading(false); });
+    return () => controller.abort();
+  }, [readReviewJob, reviewJobId, session.account]);
+
+  async function copyReviewLink(job: Job) {
+    const url = new URL("/app/activity", window.location.origin);
+    url.searchParams.set("review", job.agreement.jobId);
+    try {
+      await navigator.clipboard.writeText(url.href);
+      setNotice("Provider review link copied. Send it to the provider owner.");
+    } catch {
+      setNotice(`Provider review link: ${url.href}`);
+    }
+  }
+
 
   async function connectWallet() {
     setWorking(true);
@@ -304,6 +349,10 @@ export function ActivityPage() {
   }
 
   async function reloadProviderJobs() {
+    if (reviewJob) {
+      setReviewJob(await readReviewJob());
+      return;
+    }
     if (!providerLookup.trim()) return;
     try {
       const result = await request<{ jobs: Job[] }>(`/jobs/provider/${encodeURIComponent(providerLookup.trim())}`);
@@ -571,11 +620,12 @@ export function ActivityPage() {
       setSession({ authenticated: false, account: null });
       setJobs([]);
       setProviderJobs([]);
+      setReviewJob(null);
       setProviderLoaded(false);
       setProviderLookup("");
       setDeliveryUris({});
       setDeliveryDigests({});
-      setView("buyer");
+      setView(reviewJobId ? "provider" : "buyer");
       setNotice("Wallet session ended.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not end the session.");
@@ -631,7 +681,7 @@ export function ActivityPage() {
   }
 
   const activeBuyerJobs = jobs.filter((job) => !isHistoricalJob(job));
-  const activeProviderJobs = providerJobs.filter((job) => !isHistoricalJob(job));
+  const activeProviderJobs = reviewJob ? [reviewJob] : providerJobs.filter((job) => !isHistoricalJob(job));
   const history = [
     ...jobs.filter(isHistoricalJob).map((job) => ({ job, role: "Buyer" })),
     ...providerJobs.filter(isHistoricalJob).map((job) => ({ job, role: "Provider" })),
@@ -653,7 +703,7 @@ export function ActivityPage() {
           <span className="workspace-panel-icon"><Wallet size={19}/></span>
           <div>
             <h2>{session.authenticated ? "Concordium account connected" : "Connect your Concordium account"}</h2>
-            <p>{session.account ? short(session.account) : "Use Concordium Wallet for Web to sign a short-lived login challenge. This signature does not authorize a job or payment."}</p>
+            <p>{session.account ? short(session.account) : reviewJobId ? "Connect the provider owner account to open this agreement." : "Use Concordium Wallet for Web to sign in and view your jobs."}</p>
           </div>
           {session.authenticated
             ? <button type="button" className="workspace-secondary-button" disabled={working || providerLoading} onClick={logout}>Disconnect</button>
@@ -707,6 +757,12 @@ export function ActivityPage() {
               <div className={job.ownerAuthorization ? "workspace-payment-state is-enabled" : "workspace-payment-state is-disabled"}><i/>{job.ownerAuthorization ? "Provider owner authorization verified" : "Awaiting provider owner authorization"}</div>
               <p className="workspace-job-next"><strong>Next step</strong> {jobNextStep(job, escrowConfigured)}</p>
               <JobEvidence job={job} />
+              {job.status === "CREATED" && !job.ownerAuthorization && (
+                <div className="workspace-job-actions">
+                  <button type="button" className="workspace-secondary-button" onClick={() => void copyReviewLink(job)}>Copy provider review link</button>
+                  <button type="button" className="workspace-secondary-button" disabled={loading || working} onClick={() => void refresh()}>Refresh job status</button>
+                </div>
+              )}
               {job.status === "CREATED" && job.ownerAuthorization && (
                 <div className="workspace-job-actions">
                   {job.fundingSubmission
@@ -753,9 +809,14 @@ export function ActivityPage() {
       {session.authenticated && view === "provider" && (
         <section className="workspace-section">
           <div className="workspace-section-heading">
-            <div><h2>Provider inbox</h2><p>Connect as the current CIS-8004 owner to review jobs addressed to your agent and sign the exact agreement.</p></div>
+            <div><h2>{reviewJobId ? "Review shared agreement" : "Provider inbox"}</h2><p>{reviewJobId ? "Confirm the work and price before signing." : "Load jobs for an agent you own."}</p></div>
           </div>
-          <form className="workspace-panel workspace-provider-lookup" onSubmit={loadProviderJobs}>
+          {reviewJobId && <button type="button" className="workspace-inline-action" disabled={working} onClick={() => {
+            setError("");
+            setSearchParams({}, { replace: true });
+          }}>Back to provider inbox</button>}
+          {reviewJobId && providerLoading && <p role="status">Loading the shared agreement…</p>}
+          {!reviewJobId && <form className="workspace-panel workspace-provider-lookup" onSubmit={loadProviderJobs}>
             <label htmlFor="provider-inbox-agent">Your provider CIS-8004 token address</label>
             <div className="workspace-input-row">
               <input id="provider-inbox-agent" required disabled={providerLoading || working} value={providerLookup} onChange={(event) => {
@@ -765,8 +826,8 @@ export function ActivityPage() {
               }} placeholder="Paste your agent token address"/>
               <button type="submit" disabled={providerLoading}>{providerLoading ? <LoaderCircle className="workspace-spin" size={15}/> : <RefreshCw size={15}/>} Load jobs</button>
             </div>
-          </form>
-          {providerLoaded && !providerLoading && activeProviderJobs.length === 0 && (
+          </form>}
+          {!reviewJobId && providerLoaded && !providerLoading && activeProviderJobs.length === 0 && (
             <p className="workspace-muted">No active jobs for this agent. Past jobs appear in Job history.</p>
           )}
           {activeProviderJobs.length > 0 && <div className="workspace-job-list">{activeProviderJobs.map((job) => (
@@ -777,7 +838,7 @@ export function ActivityPage() {
               <JobEvidence job={job} />
               {job.ownerAuthorization
                 ? <div className="workspace-payment-state is-enabled"><i/> Owner authorization verified</div>
-                : <button className="workspace-primary-button" type="button" disabled={working || session.account !== job.agreement.providerOwnerAccount} onClick={() => authorizeProviderJob(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <ShieldCheck size={15}/>} Sign job authorization</button>}
+                : job.status === "CREATED" && !isHistoricalJob(job) && <button className="workspace-primary-button" type="button" disabled={working || session.account !== job.agreement.providerOwnerAccount} onClick={() => authorizeProviderJob(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <ShieldCheck size={15}/>} Sign job authorization</button>}
               {job.status === "FUNDED" && !job.deliveryReceipt && session.account === job.agreement.providerOwnerAccount && (
                 <div className="workspace-job-form workspace-delivery-form">
                   <label htmlFor={`delivery-uri-${job.agreement.jobId}`}>Deliverable HTTPS URL</label>

@@ -22,6 +22,7 @@ try {
     page.on("pageerror", (error) => errors.push(error.message));
     let registryUnavailable = true;
     let signedIn = false;
+    let reviewing = false;
     const buyer = "fixture-buyer";
     const provider = "fixture-provider";
     const deadline = new Date(Date.now() + 86_400_000).toISOString();
@@ -57,11 +58,13 @@ try {
         case "/api/health":
           return route.fulfill({ json: { status: "ok", storage: "ready" } });
         case "/api/jobs/auth/session":
-          return route.fulfill({ json: { authenticated: signedIn, account: signedIn ? buyer : null } });
+          return route.fulfill({ json: { authenticated: signedIn, account: signedIn ? (reviewing ? provider : buyer) : null } });
         case "/api/jobs":
           return route.fulfill({ json: { jobs } });
         case `/api/jobs/provider/${token}`:
           return route.fulfill({ json: { jobs: [{ ...jobs[1], agreement: { ...jobs[1].agreement, jobId: "fixture-provider-complete" } }] } });
+        case "/api/jobs/fixture-shared-job":
+          return route.fulfill({ json: { job: { ...jobs[0], agreement: { ...jobs[0].agreement, jobId: "fixture-shared-job" }, ownerAuthorization: undefined } } });
         case "/api/jobs/escrow/config":
           return route.fulfill({ json: { configured: true, contract: { index: "13279", subindex: "0" }, genesisHash: "12".repeat(32) } });
         case `/api/agents/${token}`:
@@ -140,6 +143,13 @@ try {
       if (label === "Escrow") await page.getByText("Testnet escrow configured").waitFor();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label} overflows`);
     }
+    reviewing = true;
+    await page.goto(`${origin}/app/activity?review=fixture-shared-job`);
+    await page.getByRole("heading", { name: "Review shared agreement" }).waitFor();
+    await page.getByRole("button", { name: "Sign job authorization" }).waitFor();
+    assert.equal(await page.getByLabel("Your provider CIS-8004 token address").count(), 0);
+    await page.getByRole("button", { name: "Back to provider inbox" }).click();
+    await page.getByLabel("Your provider CIS-8004 token address").waitFor();
     assert.deepEqual(errors, []);
     console.log(`PASS ${name} ${width}×${height}: all workspace routes, wallet unavailable, registry retry, provider handoff, configured escrow`);
     await page.close();
