@@ -433,7 +433,7 @@ export function verifyRefundedSubmission(
 export class ConcordiumWalletProxy {
   constructor(
     private readonly baseUrl = "https://wallet-proxy.testnet.concordium.com",
-    private readonly fetcher: typeof fetch = fetch,
+    private readonly fetcher: typeof fetch = (...args) => globalThis.fetch(...args),
   ) {
     const parsed = new URL(baseUrl);
     if (

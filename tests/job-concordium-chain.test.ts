@@ -171,6 +171,19 @@ describe("Concordium escrow funding verification", () => {
     expect(() => verifyFundedSubmission(wrongEvent, expectation)).toThrow(/does not match/i);
   });
 
+  it("calls platform fetch without binding it to the proxy instance", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async function (this: unknown) {
+      if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+      return Response.json({ genesis_block: "12".repeat(32) });
+    };
+    try {
+      await expect(new ConcordiumWalletProxy().genesisHash()).resolves.toBe("12".repeat(32));
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it("reads and validates the testnet genesis hash for wallet network matching", async () => {
     const proxy = new ConcordiumWalletProxy(
       "https://wallet-proxy.testnet.concordium.com",
