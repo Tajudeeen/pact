@@ -1,3 +1,4 @@
+import type { SqlStorage } from "@cloudflare/workers-types";
 import type { SqlDatabase, SqlValue } from "../server/records";
 export class DurableSqlDatabase implements SqlDatabase {
   constructor(private sql: SqlStorage) {}
