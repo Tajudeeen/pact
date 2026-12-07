@@ -60,6 +60,17 @@ type Job = {
   };
 };
 
+type JobsView = "buyer" | "provider" | "history";
+
+function isHistoricalJob(job: Job) {
+  return job.status === "RELEASED" || job.status === "REFUNDED" ||
+    (job.status === "CREATED" && !job.fundingSubmission && Date.now() > Date.parse(job.agreement.fundingDeadline));
+}
+
+function historyDate(job: Job) {
+  return job.settlementEvidence?.verifiedAt ?? job.refundEvidence?.verifiedAt ?? job.agreement.fundingDeadline;
+}
+
 function jobNextStep(job: Job, configured: boolean) {
   if (job.status === "RELEASED") return "Complete. The provider payout is finalized.";
   if (job.status === "REFUNDED") return "Complete. The buyer refund is finalized.";
@@ -202,6 +213,7 @@ export function ActivityPage() {
   const prefilledProvider = /^[1-9A-HJ-NP-Za-km-z]{20,80}$/.test(requestedProvider) ? requestedProvider : "";
   const [session, setSession] = useState<Session>({ authenticated: false, account: null });
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [view, setView] = useState<JobsView>("buyer");
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
@@ -217,6 +229,7 @@ export function ActivityPage() {
   const [providerLookup, setProviderLookup] = useState("");
   const [providerJobs, setProviderJobs] = useState<Job[]>([]);
   const [providerLoading, setProviderLoading] = useState(false);
+  const [providerLoaded, setProviderLoaded] = useState(false);
   const [escrowConfigured, setEscrowConfigured] = useState(false);
   const [escrowGenesisHash, setEscrowGenesisHash] = useState("");
   const [deliveryUris, setDeliveryUris] = useState<Record<string, string>>({});
@@ -276,10 +289,12 @@ export function ActivityPage() {
     event.preventDefault();
     if (!providerLookup.trim()) return;
     setProviderLoading(true);
+    setProviderLoaded(false);
     setError("");
     try {
       const result = await request<{ jobs: Job[] }>(`/jobs/provider/${encodeURIComponent(providerLookup.trim())}`);
       setProviderJobs(result.jobs);
+      setProviderLoaded(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Provider jobs could not be loaded.");
       setProviderJobs([]);
@@ -555,6 +570,12 @@ export function ActivityPage() {
       await request("/jobs/auth/logout", { method: "POST" });
       setSession({ authenticated: false, account: null });
       setJobs([]);
+      setProviderJobs([]);
+      setProviderLoaded(false);
+      setProviderLookup("");
+      setDeliveryUris({});
+      setDeliveryDigests({});
+      setView("buyer");
       setNotice("Wallet session ended.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not end the session.");
@@ -609,13 +630,20 @@ export function ActivityPage() {
     }
   }
 
+  const activeBuyerJobs = jobs.filter((job) => !isHistoricalJob(job));
+  const activeProviderJobs = providerJobs.filter((job) => !isHistoricalJob(job));
+  const history = [
+    ...jobs.filter(isHistoricalJob).map((job) => ({ job, role: "Buyer" })),
+    ...providerJobs.filter(isHistoricalJob).map((job) => ({ job, role: "Provider" })),
+  ].sort((left, right) => Date.parse(historyDate(right.job)) - Date.parse(historyDate(left.job)));
+
   return (
     <div className="workspace-page">
       <div className="workspace-page-heading">
         <div>
           <div className="workspace-eyebrow">JOB AGREEMENTS · CONCORDIUM TESTNET</div>
           <h1>Jobs</h1>
-          <p>Create a job as the buyer or open the provider inbox to authorize an agreement.</p>
+          <p>Manage active agreements, respond to jobs for your agent, and revisit past outcomes.</p>
         </div>
         <span className="workspace-readonly-pill">{escrowConfigured ? "CONCORDIUM TESTNET CONFIGURED" : "ESCROW CONTRACT NOT CONFIGURED"}</span>
       </div>
@@ -628,7 +656,7 @@ export function ActivityPage() {
             <p>{session.account ? short(session.account) : "Use Concordium Wallet for Web to sign a short-lived login challenge. This signature does not authorize a job or payment."}</p>
           </div>
           {session.authenticated
-            ? <button type="button" className="workspace-secondary-button" disabled={working} onClick={logout}>Disconnect</button>
+            ? <button type="button" className="workspace-secondary-button" disabled={working || providerLoading} onClick={logout}>Disconnect</button>
             : <button type="button" className="workspace-primary-button" disabled={working} onClick={connectWallet}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <Wallet size={15}/>} Connect wallet</button>}
         </div>
       </section>
@@ -636,9 +664,17 @@ export function ActivityPage() {
       {error && <div className="workspace-inline-error" role="alert"><CircleAlert size={16}/>{error}</div>}
       {notice && <div className="workspace-notice" role="status"><CheckCircle2 size={16}/><p>{notice}</p></div>}
 
-      <section className="workspace-section">
+      {session.authenticated && (
+        <nav className="workspace-job-views" aria-label="Job views">
+          <button type="button" aria-pressed={view === "buyer"} onClick={() => setView("buyer")}>Buyer jobs <span>{activeBuyerJobs.length}</span></button>
+          <button type="button" aria-pressed={view === "provider"} onClick={() => setView("provider")}>Provider inbox</button>
+          <button type="button" aria-pressed={view === "history"} onClick={() => setView("history")}>Job history <span>{history.length}</span></button>
+        </nav>
+      )}
+
+      {view === "buyer" && <section className="workspace-section">
         <div className="workspace-section-heading">
-          <div><h2>Your job agreements</h2><p>Funding, delivery, settlement, and refund states advance only after finalized Concordium event verification.</p></div>
+          <div><h2>Buyer jobs</h2><p>Create agreements and track work you requested.</p></div>
           {session.authenticated && <button type="button" className="workspace-primary-button" onClick={() => setShowCreate((value) => !value)}><Plus size={15}/>{showCreate ? "Close form" : "Create job"}</button>}
         </div>
 
@@ -662,8 +698,8 @@ export function ActivityPage() {
 
         {loading ? <p className="workspace-muted"><LoaderCircle className="workspace-spin" size={15}/> Loading your jobs…</p>
           : !session.authenticated ? <div className="workspace-empty-state"><span><Wallet size={22}/></span><h2>Connect to view your jobs</h2><p>Private job records are scoped to the buyer account or the current owner of the provider agent.</p></div>
-          : jobs.length === 0 ? <div className="workspace-empty-state"><span><Activity size={22}/></span><h2>No job agreements yet</h2><p>Create the first fixed-price agreement after checking the provider's CIS-8004 registration.</p></div>
-          : <div className="workspace-job-list">{jobs.map((job) => (
+          : activeBuyerJobs.length === 0 ? <div className="workspace-empty-state"><span><Activity size={22}/></span><h2>No active buyer jobs</h2><p>Create an agreement or open Job history to revisit past jobs.</p></div>
+          : <div className="workspace-job-list">{activeBuyerJobs.map((job) => (
             <article className="workspace-panel workspace-job-card" key={job.agreement.jobId}>
               <div className="workspace-job-card-head"><div><span className="workspace-eyebrow">{job.status}</span><h3>{job.agreement.serviceDescription}</h3></div><span className="workspace-readonly-pill">{formatAmount(job.agreement.amountAtomic)}</span></div>
               <div className="workspace-job-meta"><span>job {short(job.agreement.jobId)}</span><span>provider {short(job.agreement.providerAgentId)}</span>{job.status === "CREATED" && <span>fund by {new Date(job.agreement.fundingDeadline).toLocaleString()}</span>}<span>delivery by {new Date(job.agreement.deliveryDeadline).toLocaleString()}</span></div>
@@ -712,9 +748,9 @@ export function ActivityPage() {
               <div className="workspace-job-events">{job.events.length ? job.events.map((item, index) => <span key={index}>{item.type} · {new Date(item.at).toLocaleString()}</span>) : <span>Agreement created</span>}</div>
             </article>
           ))}</div>}
-      </section>
+      </section>}
 
-      {session.authenticated && (
+      {session.authenticated && view === "provider" && (
         <section className="workspace-section">
           <div className="workspace-section-heading">
             <div><h2>Provider inbox</h2><p>Connect as the current CIS-8004 owner to review jobs addressed to your agent and sign the exact agreement.</p></div>
@@ -722,11 +758,18 @@ export function ActivityPage() {
           <form className="workspace-panel workspace-provider-lookup" onSubmit={loadProviderJobs}>
             <label htmlFor="provider-inbox-agent">Your provider CIS-8004 token address</label>
             <div className="workspace-input-row">
-              <input id="provider-inbox-agent" required value={providerLookup} onChange={(event) => setProviderLookup(event.target.value)} placeholder="Paste your agent token address"/>
+              <input id="provider-inbox-agent" required disabled={providerLoading || working} value={providerLookup} onChange={(event) => {
+                setProviderLookup(event.target.value);
+                setProviderJobs([]);
+                setProviderLoaded(false);
+              }} placeholder="Paste your agent token address"/>
               <button type="submit" disabled={providerLoading}>{providerLoading ? <LoaderCircle className="workspace-spin" size={15}/> : <RefreshCw size={15}/>} Load jobs</button>
             </div>
           </form>
-          {providerJobs.length > 0 && <div className="workspace-job-list">{providerJobs.map((job) => (
+          {providerLoaded && !providerLoading && activeProviderJobs.length === 0 && (
+            <p className="workspace-muted">No active jobs for this agent. Past jobs appear in Job history.</p>
+          )}
+          {activeProviderJobs.length > 0 && <div className="workspace-job-list">{activeProviderJobs.map((job) => (
             <article className="workspace-panel workspace-job-card" key={job.agreement.jobId}>
               <div className="workspace-job-card-head"><div><span className="workspace-eyebrow">{job.status}</span><h3>{job.agreement.serviceDescription}</h3></div><span className="workspace-readonly-pill">{formatAmount(job.agreement.amountAtomic)}</span></div>
               <div className="workspace-job-meta"><span>job {short(job.agreement.jobId)}</span><span>buyer {short(job.agreement.buyerAccount)}</span><span>terms {short(job.agreement.termsHash)}</span></div>
@@ -792,6 +835,28 @@ export function ActivityPage() {
               )}
             </article>
           ))}</div>}
+        </section>
+      )}
+      {session.authenticated && view === "history" && (
+        <section className="workspace-section" aria-labelledby="job-history-heading">
+          <div className="workspace-section-heading">
+            <div><h2 id="job-history-heading">Job history</h2><p>Review payouts, refunds, and agreements that expired before funding.</p></div>
+          </div>
+          {!providerLoaded && <p className="workspace-muted">To include an agent’s past jobs, load the agent in <button type="button" className="workspace-inline-action workspace-history-inbox" onClick={() => setView("provider")}>Provider inbox</button>.</p>}
+          {loading ? <p className="workspace-muted" role="status">Loading job history…</p> : history.length === 0 ? (
+            <div className="workspace-empty-state"><h3>No past jobs yet</h3><p>Jobs appear here when they settle, are refunded, or pass the funding deadline without a funding submission.</p></div>
+          ) : (
+            <div className="workspace-job-list">{history.map(({ job, role }) => (
+              <article className="workspace-panel workspace-job-card" key={`${role}-${job.agreement.jobId}`}>
+                <div className="workspace-job-card-head">
+                  <div><span className="workspace-eyebrow">{role} · {job.status === "RELEASED" ? "Paid" : job.status === "REFUNDED" ? "Refunded" : "Funding expired"}</span><h3>{job.agreement.serviceDescription}</h3></div>
+                  <span className="workspace-readonly-pill">{formatAmount(job.agreement.amountAtomic)}</span>
+                </div>
+                <div className="workspace-job-meta"><span>Job {short(job.agreement.jobId)}</span><time dateTime={historyDate(job)}>{new Date(historyDate(job)).toLocaleString()}</time></div>
+                <JobEvidence job={job} />
+              </article>
+            ))}</div>
+          )}
         </section>
       )}
     </div>
