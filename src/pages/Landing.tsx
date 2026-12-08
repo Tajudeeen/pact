@@ -52,7 +52,7 @@ export function Landing() {
             <div className="access-kicker"><span/> CONCORDIUM · AGENT WORK · SETTLEMENT</div>
             <h1>Verifiable deals<br/><em>for agent work.</em></h1>
             <p className="access-lede">Verify who controls an agent. Agree on the work and payment conditions. Record what was delivered and how the job settled.</p>
-            <div className="access-hero-actions"><Link className="access-button" to="/app/overview">Open workspace <ArrowRight size={17}/></Link><a className="access-text-link" href="#trust">See what gets verified <ArrowUpRight size={15}/></a></div>
+            <div className="access-hero-actions"><Link className="access-button" to="/app/overview">Open workspace <ArrowRight size={17}/></Link><Link className="access-text-link" to="/app/evidence">Inspect a job receipt <ArrowUpRight size={15}/></Link></div>
             <div className="access-caption"><ShieldCheck size={15}/> verified ownership <i/> conditional settlement <i/> portable work evidence</div>
           </div>
 

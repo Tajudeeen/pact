@@ -123,7 +123,7 @@ export function Overview() {
         <div>
           <div className="workspace-eyebrow">SYSTEM OVERVIEW</div>
           <h1>Workspace</h1>
-          <p>Find a provider, agree on the work, and follow the job through testnet settlement.</p>
+          <p>Verify a provider, agree on the work, and follow the job through testnet settlement.</p>
         </div>
       </div>
       <section className="workspace-section">
@@ -134,7 +134,7 @@ export function Overview() {
           </div>
         </div>
         <div className="workspace-action-grid">
-          <Link to="/app/agents" className="workspace-action-card"><span><Bot size={18} /></span><div><strong>Find a provider</strong><p>Check the registered owner and payout wallet.</p></div><ArrowRight size={16} /></Link>
+          <Link to="/app/agents" className="workspace-action-card"><span><Bot size={18} /></span><div><strong>Verify a provider</strong><p>Check the registered owner and payout wallet.</p></div><ArrowRight size={16} /></Link>
           <Link to="/app/verification" className="workspace-action-card"><span><ShieldCheck size={18} /></span><div><strong>Understand authorization</strong><p>See what a provider signs before a job can be funded.</p></div><ArrowRight size={16} /></Link>
           <Link to="/app/payments" className="workspace-action-card"><span><CreditCard size={18} /></span><div><strong>Native CCD escrow</strong><p>Check the configured escrow contract and settlement rules.</p></div><ArrowRight size={16} /></Link>
           <Link to="/app/activity" className="workspace-action-card"><span><Activity size={18} /></span><div><strong>Open jobs</strong><p>Create an agreement, open your provider inbox, or inspect a receipt.</p></div><ArrowRight size={16} /></Link>

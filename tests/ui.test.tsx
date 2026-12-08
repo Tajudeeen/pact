@@ -18,7 +18,7 @@ describe("Pact agent-work routes", () => {
     ["/app/verification", "Identity"],
     ["/app/payments", "Escrow"],
     ["/app/activity", "Jobs"],
-    ["/app/evidence", "Build evidence"],
+    ["/app/evidence", "Job evidence"],
     ["/app/settings", "Settings"],
   ])("renders the %s workspace route", async (path, heading) => {
     render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
