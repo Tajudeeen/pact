@@ -231,7 +231,7 @@ export function ActivityPage() {
   const [providerLoading, setProviderLoading] = useState(false);
   const [providerLoaded, setProviderLoaded] = useState(false);
   const [fundingAcknowledgments, setFundingAcknowledgments] = useState<Record<string, boolean>>({});
-  const [escrowConfigured, setEscrowConfigured] = useState(false);
+  const [escrowConfigured, setEscrowConfigured] = useState<boolean | null>(null);
   const [escrowGenesisHash, setEscrowGenesisHash] = useState("");
   const [deliveryUris, setDeliveryUris] = useState<Record<string, string>>({});
   const [deliveryDigests, setDeliveryDigests] = useState<Record<string, string>>({});
@@ -239,6 +239,7 @@ export function ActivityPage() {
   const refresh = useCallback(async () => {
     setLoading(true);
     setError("");
+    setEscrowConfigured(null);
     try {
       const config = await request<{ configured: boolean; genesisHash: string | null }>("/jobs/escrow/config");
       setEscrowConfigured(config.configured);
@@ -648,7 +649,11 @@ export function ActivityPage() {
           <h1>Jobs</h1>
           <p>Manage active agreements, respond to jobs for your agent, and revisit past outcomes.</p>
         </div>
-        <span className="workspace-readonly-pill">{escrowConfigured ? "CONCORDIUM TESTNET CONFIGURED" : "ESCROW CONTRACT NOT CONFIGURED"}</span>
+        <span className="workspace-readonly-pill" role="status">
+          {escrowConfigured === null
+            ? loading ? "CHECKING ESCROW STATUS" : "ESCROW STATUS UNAVAILABLE"
+            : escrowConfigured ? "CONCORDIUM TESTNET CONFIGURED" : "ESCROW CONTRACT NOT CONFIGURED"}
+        </span>
       </div>
 
       <section className="workspace-panel">
@@ -709,7 +714,7 @@ export function ActivityPage() {
               <div className="workspace-job-meta"><span>job {short(job.agreement.jobId)}</span><span>provider {short(job.agreement.providerAgentId)}</span>{job.status === "CREATED" && <span>fund by {new Date(job.agreement.fundingDeadline).toLocaleString()}</span>}<span>delivery by {new Date(job.agreement.deliveryDeadline).toLocaleString()}</span></div>
               <details className="workspace-job-hash"><summary>Agreement proof</summary><code>{job.agreement.termsHash}</code></details>
               <div className={job.ownerAuthorization ? "workspace-payment-state is-enabled" : "workspace-payment-state is-disabled"}><i/>{job.ownerAuthorization ? "Provider owner authorization verified" : "Awaiting provider owner authorization"}</div>
-              <p className="workspace-job-next"><strong>Next step</strong> {jobNextStep(job, escrowConfigured)}</p>
+              <p className="workspace-job-next"><strong>Next step</strong> {jobNextStep(job, escrowConfigured === true)}</p>
               <JobEvidence job={job} />
               {job.status === "CREATED" && job.ownerAuthorization && (
                 <div className="workspace-job-actions">
@@ -789,7 +794,7 @@ export function ActivityPage() {
             <article className="workspace-panel workspace-job-card" key={job.agreement.jobId}>
               <div className="workspace-job-card-head"><div><span className="workspace-eyebrow">{job.status}</span><h3>{job.agreement.serviceDescription}</h3></div><span className="workspace-readonly-pill">{formatAmount(job.agreement.amountAtomic)}</span></div>
               <div className="workspace-job-meta"><span>job {short(job.agreement.jobId)}</span><span>buyer {short(job.agreement.buyerAccount)}</span><span>terms {short(job.agreement.termsHash)}</span></div>
-              <p className="workspace-job-next"><strong>Next step</strong> {jobNextStep(job, escrowConfigured)}</p>
+              <p className="workspace-job-next"><strong>Next step</strong> {jobNextStep(job, escrowConfigured === true)}</p>
               <JobEvidence job={job} />
               {job.ownerAuthorization
                 ? <div className="workspace-payment-state is-enabled"><i/> Owner authorization verified</div>
