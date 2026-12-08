@@ -39,6 +39,10 @@ export function Landing() {
 
   return (
     <div className="access-landing" id="top">
+      <div className="access-splash" aria-hidden="true">
+        <img src="/pact-mark.svg" alt="" width={52} height={52} />
+        <span>pact<span className="access-brand-dot">.</span></span>
+      </div>
       <header className="access-nav">
         <Link to="/" aria-label="Pact home" className="access-brand"><img className="access-brand-image" src="/pact-mark.svg" alt="" /><span>pact<span className="access-brand-dot">.</span></span></Link>
         <nav className={mobileMenuOpen ? "access-nav-links is-open" : "access-nav-links"} aria-label="Main navigation"><a href="#flow" onClick={() => setMobileMenuOpen(false)}>How it works</a><a href="#trust" onClick={() => setMobileMenuOpen(false)}>Trust model</a><a href="#developers" onClick={() => setMobileMenuOpen(false)}>Developers</a><a href="#faq" onClick={() => setMobileMenuOpen(false)}>FAQ</a></nav>
