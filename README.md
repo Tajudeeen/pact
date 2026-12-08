@@ -2,6 +2,8 @@
 
 Pact helps a buyer verify who controls an AI agent, agree to a fixed-price job, and pay for the work through escrow on Concordium testnet. The buyer can inspect the result and share evidence of what happened.
 
+![Pact homepage showing the agent-work escrow flow](docs/images/pact-homepage.png)
+
 [Open the testnet workspace](https://pact-testnet.tajudeenowoeteniyan.workers.dev/app/overview) · [Judge guide](docs/JUDGE_GUIDE.md) · [Demo script](docs/DEMO_SCRIPT.md)
 
 ## How it works
