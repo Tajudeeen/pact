@@ -1,9 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
-import { generatePrivateKey } from "viem/accounts";
-import type { Hex } from "viem";
 import { RecordStore } from "../server/records";
 import { DurableSqlDatabase } from "./sqlite";
-import { PactService } from "../server/service";
 import { createApp } from "../server/app";
 import { ConcordiumJobAuth } from "../server/jobs/auth";
 import { ConcordiumWalletProxy } from "../server/jobs/concordium-chain";
@@ -11,36 +8,17 @@ import { SqlJobRepository } from "../server/jobs/repository";
 import { reconcilePendingJobSubmissions } from "../server/jobs/reconciliation";
 import { ConcordiumMcpAgentResolver } from "../server/access/concordium-registry-mcp";
 import { fetchConcordiumAccountInfo, verifyConcordiumMessageSignature, type ConcordiumAccountInfo } from "./access-api";
-import { DreamDex } from "../server/dreamdex";
-import type { Intent } from "../src/core/types";
 import assets from "./assets.generated.json";
-import { MarketFeed, readQuotes } from "../server/market-feed";
-import type { QuoteObservation } from "../src/core/markets";
 
-export class PactMarketFeed extends DurableObject<Cloudflare.Env> {
-  private feed: MarketFeed;
-  constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
-    super(ctx, env);
-    this.feed = new MarketFeed(
-      () => readQuotes(() => new DreamDex(undefined, WebSocket)),
-      () => Date.now(),
-      ctx.storage.kv.get<QuoteObservation[]>("last-quotes") ?? [],
-      (rows) => ctx.storage.kv.put("last-quotes", rows),
-    );
-  }
-  async quotes() {
-    return this.feed.read();
-  }
-}
+// Historical migration class. Keep the export so deployed namespaces are preserved.
+export class PactMarketFeed extends DurableObject<Cloudflare.Env> {}
 
-const terminal = new Set(["blocked", "rejected", "closed"]);
 export class PactLane extends DurableObject<Cloudflare.Env> {
   private store: RecordStore;
   private jobAuth: ConcordiumJobAuth<ConcordiumAccountInfo>;
   private jobRegistry: ConcordiumMcpAgentResolver;
   private jobChain: ConcordiumWalletProxy;
-  private service?: PactService;
-  private venue: DreamDex | null = null;
+  private jobs: SqlJobRepository;
   private queue: Promise<void> = Promise.resolve();
   private rates = new Map<string, { at: number; count: number }>();
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
@@ -49,6 +27,7 @@ export class PactLane extends DurableObject<Cloudflare.Env> {
       new DurableSqlDatabase(ctx.storage.sql),
       (fn) => ctx.storage.transactionSync(fn),
     );
+    this.jobs = new SqlJobRepository(this.store);
     const registryIndex = env.CONCORDIUM_AGENT_REGISTRY_INDEX || "12802";
     const registrySubindex = env.CONCORDIUM_AGENT_REGISTRY_SUBINDEX || "0";
     this.jobRegistry = new ConcordiumMcpAgentResolver({
@@ -80,85 +59,25 @@ export class PactLane extends DurableObject<Cloudflare.Env> {
     );
     return result;
   }
-  private getService() {
-    if (!this.service) {
-      const enabled = this.env.PACT_TESTNET_TRADING === "true";
-      if (enabled && !/^0x[0-9a-fA-F]{40}$/.test(this.env.PACT_TESTNET_OWNER))
-        throw new Error(
-          "Cloudflare testnet execution requires a configured owner wallet.",
-        );
-      if (enabled) {
-        // Dedicated testnet operator, generated inside private durable storage.
-        // Neither the owner key nor this key is accepted through a browser API.
-        let key = this.ctx.storage.kv.get<Hex>("operator-private-key");
-        if (!key) {
-          key = generatePrivateKey();
-          this.ctx.storage.kv.put("operator-private-key", key);
-        }
-        this.venue = new DreamDex(key, WebSocket);
-      }
-      this.service = new PactService(this.store, this.venue, enabled);
-    }
-    return this.service;
-  }
   private hasPendingJobSubmissions() {
-    if (!/^\d+$/.test(this.env.PACT_ESCROW_CONTRACT_INDEX || "")) return false;
-    return new SqlJobRepository(this.store).listPendingSubmissions(1).length > 0;
-  }
-  private needsAlarm() {
-    return this.hasPendingJobSubmissions() || this.store
-      .list<Intent>("intent")
-      .some((i) =>
-        i.mode === "testnet"
-          ? !terminal.has(i.state) ||
-            (i.state === "closed" && i.settlement?.status !== "complete")
-          : ["reserved", "submitted", "unknown"].includes(i.state),
-      );
+    return /^\d+$/.test(this.env.PACT_ESCROW_CONTRACT_INDEX || "") &&
+      this.jobs.listPendingSubmissions(1).length > 0;
   }
   private async schedule() {
-    if (this.needsAlarm()) {
-      const current = await this.ctx.storage.getAlarm();
-      const intents = this.store.list<Intent>("intent");
-      const active = intents.some((i) =>
-        i.mode === "testnet"
-          ? !terminal.has(i.state)
-          : ["reserved", "submitted", "unknown"].includes(i.state),
-      );
-      const jobsPending = this.hasPendingJobSubmissions();
-      const retry = intents
-        .filter(
-          (i) =>
-            i.mode === "testnet" &&
-            i.state === "closed" &&
-            i.settlement?.status !== "complete",
-        )
-        .map((i) => i.accountingRetryAt ?? Date.now() + 1000);
-      const next = active
-        ? Date.now() + 1000
-        : jobsPending
-          ? Date.now() + 15_000
-          : Math.max(Date.now() + 1000, Math.min(...retry));
-      if (current === null || current > next || (!active && current < next))
-        await this.ctx.storage.setAlarm(next);
-    } else {
+    if (!this.hasPendingJobSubmissions()) {
       await this.ctx.storage.deleteAlarm();
-      await this.venue?.shutdown();
-      this.service = undefined;
-      this.venue = null;
+      return;
     }
+    const next = Date.now() + 15_000;
+    const current = await this.ctx.storage.getAlarm();
+    if (current === null || current > next) await this.ctx.storage.setAlarm(next);
   }
   async handle(request: Request): Promise<Response> {
     return this.exclusive(async () => {
-      const service = this.getService();
-      const app = createApp(
-        service,
-        this.env.PACT_ORIGIN,
-        this.venue?.key?.address ?? null,
-        this.env.PACT_TESTNET_OWNER || undefined,
-        this.rates,
-        undefined,
-        undefined,
-        {
+      const app = createApp(this.store, {
+        origin: this.env.PACT_ORIGIN,
+        rate: this.rates,
+        jobs: {
           auth: this.jobAuth,
           registry: this.jobRegistry,
           origin: this.env.PACT_ORIGIN,
@@ -171,10 +90,10 @@ export class PactLane extends DurableObject<Cloudflare.Env> {
             schemaBase64: this.env.PACT_ESCROW_SCHEMA_BASE64,
           },
         },
-      );
+      });
       try {
         // Persist a wakeup before a mutation can create work. An eviction after
-        // approval must not leave a reserved order without an executor alarm.
+        // submission must not leave a pending job without a reconciliation alarm.
         if (!["GET", "HEAD", "OPTIONS"].includes(request.method))
           await this.ctx.storage.setAlarm(Date.now() + 1000);
         const response = await app.fetch(request, {
@@ -193,23 +112,13 @@ export class PactLane extends DurableObject<Cloudflare.Env> {
   }
   async alarm(): Promise<void> {
     return this.exclusive(async () => {
-      const service = this.getService();
-      // Arm the next wakeup before network I/O, so a crash cannot strand work.
-      if (this.needsAlarm()) {
-        const hasActiveIntent = this.store.list<Intent>("intent").some((i) =>
-          i.mode === "testnet"
-            ? !terminal.has(i.state)
-            : ["reserved", "submitted", "unknown"].includes(i.state),
-        );
-        await this.ctx.storage.setAlarm(Date.now() + (hasActiveIntent ? 1000 : 15_000));
-      }
       try {
-        await service.tick();
         if (this.hasPendingJobSubmissions()) {
+          await this.ctx.storage.setAlarm(Date.now() + 15_000);
           const index = this.env.PACT_ESCROW_CONTRACT_INDEX;
           const subindex = this.env.PACT_ESCROW_CONTRACT_SUBINDEX || "0";
           await reconcilePendingJobSubmissions(
-            new SqlJobRepository(this.store),
+            this.jobs,
             this.jobChain,
             { index, subindex },
             () => new Date(),
@@ -228,34 +137,8 @@ const csp =
 export default {
   async fetch(request, env): Promise<Response> {
     const path = new URL(request.url).pathname;
-    if (path === "/api/markets") {
-      const headers: Record<string, string> = {
-        "Cache-Control": "no-store",
-        "Access-Control-Allow-Origin": "*",
-        "X-Content-Type-Options": "nosniff",
-      };
-      if (request.method !== "GET")
-        return Response.json(
-          { code: "METHOD_NOT_ALLOWED" },
-          { status: 405, headers },
-        );
-      try {
-        return Response.json(
-          await env.PACT_MARKETS.getByName("tokyo-public-quotes").quotes(),
-          { headers },
-        );
-      } catch {
-        return Response.json(
-          {
-            code: "MARKETS_UNAVAILABLE",
-            message: "Live market reads are temporarily unavailable.",
-          },
-          { status: 503, headers },
-        );
-      }
-    }
     if (path.startsWith("/api/")) {
-      // One coordination atom per configured owner/operator lane, including its nonce.
+      // Keep the deployed lane key so existing jobs and sessions stay reachable.
       const lane = env.PACT_LANE.getByName(
         "operator:" + (env.PACT_TESTNET_OWNER || "practice"),
       );
@@ -267,7 +150,7 @@ export default {
           {
             code: "LANE_UNAVAILABLE",
             message:
-              "Pact storage or execution is temporarily unavailable. Check the existing order before retrying.",
+              "Pact storage is temporarily unavailable. Reload the existing job before retrying.",
           },
           { status: 503, headers: { "Cache-Control": "no-store" } },
         );

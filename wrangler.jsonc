@@ -8,7 +8,6 @@
   "durable_objects": {
     "bindings": [
       { "name": "PACT_LANE", "class_name": "PactLane" },
-      { "name": "PACT_MARKETS", "class_name": "PactMarketFeed" },
     ],
   },
   "migrations": [
@@ -18,7 +17,6 @@
   "observability": { "enabled": true, "head_sampling_rate": 1 },
   "vars": {
     "PACT_ORIGIN": "http://localhost:5173",
-    "PACT_TESTNET_TRADING": "false",
     "PACT_TESTNET_OWNER": "",
     "CONCORDIUM_AGENT_REGISTRY_INDEX": "12802",
     "CONCORDIUM_AGENT_REGISTRY_SUBINDEX": "0",
@@ -33,12 +31,10 @@
       "durable_objects": {
         "bindings": [
           { "name": "PACT_LANE", "class_name": "PactLane" },
-          { "name": "PACT_MARKETS", "class_name": "PactMarketFeed" },
         ],
       },
       "vars": {
         "PACT_ORIGIN": "https://pact-access.vercel.app",
-        "PACT_TESTNET_TRADING": "false",
         "PACT_TESTNET_OWNER": "",
         "CONCORDIUM_AGENT_REGISTRY_INDEX": "12802",
         "CONCORDIUM_AGENT_REGISTRY_SUBINDEX": "0",

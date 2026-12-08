@@ -22,7 +22,7 @@ The owner signature proves control of the registered account key. The buyer revi
 | Hono API and Cloudflare Durable Object SQLite | Agreement storage, signature verification, and reconciliation of pending transaction hashes |
 | Concordium CIS-8004 and Rust escrow | Provider ownership lookup and authoritative native CCD settlement |
 
-Start with the [product architecture](docs/PRODUCT_ARCHITECTURE.md) and [escrow design](docs/ESCROW_DESIGN.md). Older Somnia and Pact Access materials are indexed in the [migration status](docs/MIGRATION_STATUS.md).
+Start with the [product architecture](docs/PRODUCT_ARCHITECTURE.md) and [escrow design](docs/ESCROW_DESIGN.md). The [migration status](docs/MIGRATION_STATUS.md) documents the removed Somnia trading integration and the separate Pact Access integration.
 
 ## Verify evidence
 

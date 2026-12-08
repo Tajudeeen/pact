@@ -1,12 +1,12 @@
 # Pact implementation status
 
-Last reviewed: 4 December 2026
+Last reviewed: 8 December 2026
 
 ## Current direction
 
 Pact is trust and conditional-settlement infrastructure for agent work. The first release is deliberately narrow: one buyer, one provider agent, one fixed-price job, native CCD on Concordium testnet, deterministic escrow settlement, and portable evidence.
 
-Pact Access and the earlier Somnia/dreamDEX trading product are historical implementations. Their reusable identity, wallet, persistence, and operational components may remain behind clear boundaries. Their protected-resource and trading workflows are not current product features.
+The Somnia/dreamDEX trading runtime, market route, and SDK dependencies have been removed on the cleanup branch. The historical Cloudflare migration class remains as an empty export so the existing namespace needs no destructive migration. Pact Access remains a separate Concordium integration.
 
 ## Implemented foundations
 
@@ -34,7 +34,7 @@ Pact Access and the earlier Somnia/dreamDEX trading product are historical imple
 
 ## Remaining release work
 
-- [ ] Deploy the reviewed escrow contract to Concordium testnet and configure its address and matching module schema in the Worker.
+- [x] Configure the deployed Concordium testnet escrow instance and module schema in the Worker.
 - [x] Implement provider delivery, buyer acceptance, timeout release, and undelivered refund wallet transactions with finalized-event and block-time verification.
 - [x] Add Durable Object alarm reconciliation for pending funding, delivery, settlement, and refund submissions. It re-reads Concordium status, verifies the exact transaction hash, contract event, sender, and finalized block time, then applies the compare-and-set transition. Received/committed transactions remain pending, and finalized rejections clear only their matching pending submission.
 - [x] Define and verify a provider-owner-signed delivery receipt bound to job ID, terms hash, funding transaction, output digest, provider agent, and HTTPS deliverable URL.

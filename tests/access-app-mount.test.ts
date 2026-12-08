@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../server/app";
 import { createPactAccessHttpRoutes } from "../server/access/http";
-import { setup, cleanupExecution } from "./helpers/execution";
+import { Store } from "../server/store";
 
-afterEach(() => cleanupExecution());
+let store: Store | undefined;
+afterEach(() => store?.close());
 
 function runtimeHarness() {
   return {
@@ -25,23 +26,14 @@ function runtimeHarness() {
 
 describe("Pact Access app mounting", () => {
   it("mounts the challenge and resource routes behind the existing API origin guard", async () => {
-    const x = setup();
-    await x.open();
+    store = new Store(":memory:");
     const runtime = runtimeHarness();
     const routePath = "/api/access/resource";
     const routes = createPactAccessHttpRoutes(runtime, {
       routePath,
       mimeType: "application/octet-stream",
     });
-    const app = createApp(
-      x.service,
-      "http://pact.test",
-      null,
-      undefined,
-      new Map(),
-      undefined,
-      { app: routes, routePath },
-    );
+    const app = createApp(store, { origin: "http://pact.test", pactAccess: routes });
 
     const challenge = await app.request("/api/access/challenges", {
       method: "POST",
