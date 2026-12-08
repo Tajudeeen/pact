@@ -193,3 +193,13 @@
 .workspace-funding-review label{display:flex;align-items:flex-start;gap:8px;cursor:pointer}
 .workspace-funding-review input{margin-top:4px}
 .workspace-funding-review button{justify-self:start}
+
+.workspace-job-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.workspace-job-id .workspace-inline-action { padding: 4px 0; font-size: inherit; }

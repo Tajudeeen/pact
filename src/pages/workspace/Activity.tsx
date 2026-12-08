@@ -61,6 +61,24 @@ type Job = {
   };
 };
 
+function JobId({ id }: { id: string }) {
+  const [feedback, setFeedback] = useState("");
+  return (
+    <div className="workspace-job-id">
+      <span>Job ID <code>{id}</code></span>
+      <button type="button" className="workspace-inline-action" onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(id);
+          setFeedback("Job ID copied.");
+        } catch {
+          setFeedback("Copy unavailable. Select the full job ID above.");
+        }
+      }}>Copy job ID</button>
+      <span role="status">{feedback}</span>
+    </div>
+  );
+}
+
 type JobsView = "buyer" | "provider" | "history";
 
 function isHistoricalJob(job: Job) {
@@ -816,8 +834,9 @@ export function ActivityPage() {
           : <div className="workspace-job-list">{activeBuyerJobs.map((job) => (
             <article className="workspace-panel workspace-job-card" key={job.agreement.jobId}>
               <div className="workspace-job-card-head"><div><span className="workspace-eyebrow">{job.status}</span><h3>{job.agreement.serviceDescription}</h3></div><span className="workspace-readonly-pill">{formatAmount(job.agreement.amountAtomic)}</span></div>
-              <div className="workspace-job-meta"><span>job {short(job.agreement.jobId)}</span><span>provider {short(job.agreement.providerAgentId)}</span>{job.status === "CREATED" && <span>fund by {new Date(job.agreement.fundingDeadline).toLocaleString()}</span>}<span>delivery by {new Date(job.agreement.deliveryDeadline).toLocaleString()}</span></div>
-              <details className="workspace-job-hash"><summary>Agreement proof</summary><code>{job.agreement.termsHash}</code></details>
+              <JobId id={job.agreement.jobId} />
+              <div className="workspace-job-meta"><span>provider {short(job.agreement.providerAgentId)}</span>{job.status === "CREATED" && <span>fund by {new Date(job.agreement.fundingDeadline).toLocaleString()}</span>}<span>delivery by {new Date(job.agreement.deliveryDeadline).toLocaleString()}</span></div>
+              <details className="workspace-job-hash"><summary>Agreement proof</summary><p>Job ID <code>{job.agreement.jobId}</code></p><code>{job.agreement.termsHash}</code></details>
               <div className={job.ownerAuthorization ? "workspace-payment-state is-enabled" : "workspace-payment-state is-disabled"}><i/>{job.ownerAuthorization ? "Provider owner authorization verified" : "Awaiting provider owner authorization"}</div>
               <p className="workspace-job-next"><strong>Next step</strong> {jobNextStep(job, escrowConfigured === true)}</p>
               <JobEvidence job={job} />
@@ -898,7 +917,8 @@ export function ActivityPage() {
           {activeProviderJobs.length > 0 && <div className="workspace-job-list">{activeProviderJobs.map((job) => (
             <article className="workspace-panel workspace-job-card" key={job.agreement.jobId}>
               <div className="workspace-job-card-head"><div><span className="workspace-eyebrow">{job.status}</span><h3>{job.agreement.serviceDescription}</h3></div><span className="workspace-readonly-pill">{formatAmount(job.agreement.amountAtomic)}</span></div>
-              <div className="workspace-job-meta"><span>job {short(job.agreement.jobId)}</span><span>buyer {short(job.agreement.buyerAccount)}</span><span>terms {short(job.agreement.termsHash)}</span></div>
+              <JobId id={job.agreement.jobId} />
+              <div className="workspace-job-meta"><span>buyer {short(job.agreement.buyerAccount)}</span><span>terms {short(job.agreement.termsHash)}</span></div>
               <p className="workspace-job-next"><strong>Next step</strong> {jobNextStep(job, escrowConfigured === true)}</p>
               <JobEvidence job={job} />
               {job.ownerAuthorization
@@ -995,7 +1015,8 @@ export function ActivityPage() {
                   <div><span className="workspace-eyebrow">{role} · {job.status === "RELEASED" ? "Paid" : job.status === "REFUNDED" ? "Refunded" : "Funding expired"}</span><h3>{job.agreement.serviceDescription}</h3></div>
                   <span className="workspace-readonly-pill">{formatAmount(job.agreement.amountAtomic)}</span>
                 </div>
-                <div className="workspace-job-meta"><span>Job {short(job.agreement.jobId)}</span><time dateTime={historyDate(job)}>{new Date(historyDate(job)).toLocaleString()}</time></div>
+                <JobId id={job.agreement.jobId} />
+              <div className="workspace-job-meta"><time dateTime={historyDate(job)}>{new Date(historyDate(job)).toLocaleString()}</time></div>
                 <JobEvidence job={job} />
               </article>
             ))}</div>
