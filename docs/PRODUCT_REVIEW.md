@@ -22,3 +22,11 @@ Pact is relevant when buyer and provider operate separately and both want a fixe
 ## Verification boundary
 
 The public browser review covered the landing page and signed-out workspace navigation. The repository review traced the UI through the job API, storage, reconciliation, and evidence interfaces. It did not establish a new signed-in settlement run or mobile rendering result.
+
+## Changes from this review
+
+Job evidence now has a wallet-free lookup. The public view shows the API's recorded outcome and chain references, offers the evidence JSON, and links to independent verification. A featured example requires a real job ID and independently verified evidence. The release-readiness report use case remains a buyer hypothesis.
+
+The workspace now saves wallet-returned references before backend confirmation, scoped to the configured network and signed-in account. The recovery control retries confirmation for the original hash. Browser storage can be cleared or unavailable. In that event, the wallet history remains the source of the original transaction reference. Providers can also calculate a digest locally from a selected file and reuse their last accessed provider token.
+
+For historical trading documentation start with [migration status](MIGRATION_STATUS.md). Current settlement decisions belong in [escrow design](ESCROW_DESIGN.md), and live verification belongs in [release status](RELEASE_STATUS.md).

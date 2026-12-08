@@ -1,100 +1,75 @@
-import { Link } from "react-router";
-import { ArrowUpRight, Check, Copy, FileWarning, Terminal } from "lucide-react";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router";
+import { accessApi } from "../../access/api";
 
-type Command = { label: string; command: string; proves: string };
-
-const commands: Command[] = [
-  {
-    label: "Root quality checks",
-    command: "pnpm install --frozen-lockfile && pnpm typecheck && pnpm test && pnpm build",
-    proves: "Reproduces the frontend, API type checks, root tests, and production build.",
-  },
-  {
-    label: "Escrow contract integration suite",
-    command: "cd contracts/pact-escrow && cargo concordium test --out ./concordium-out/pact_escrow.wasm.v1",
-    proves: "Runs the Concordium contract integration tests and builds the Wasm module. Confirm the dedicated escrow workflow before claiming this passed.",
-  },
-  {
-    label: "Local API health",
-    command: "curl -s http://localhost:8788/api/health",
-    proves: "Checks that the local Pact API responds. It does not prove job authorization or on-chain settlement.",
-  },
-  {
-    label: "Authenticated buyer jobs",
-    command: "curl -s -b cookies.txt http://localhost:8788/api/jobs",
-    proves: "Reads the authenticated buyer's job records. A stored agreement is not proof that escrow was funded.",
-  },
-];
-
-const verified: Array<[string, string]> = [
-  ["CIS-8004 registry adapter", "Resolves active registry records, Agent Cards, current owners, and registered agentWallet bindings."],
-  ["Concordium signature verifier", "Server-side verification now checks a one-time provider-owner signature bound to the exact job ID, buyer, provider agent, current payout wallet, network, terms hash, and expiry."],
-  ["Job agreement domain", "Validates fixed-price job terms and creates a canonical SHA-256 terms hash."],
-  ["Job persistence and API", "SQL persistence and authenticated buyer/provider-scoped job reads are implemented. API records do not control escrow balances."],
-  ["Portable work evidence", "Jobs with verified delivery or refund evidence expose a public JSON bundle. The evidence CLI checks its chain references independently."],
-  ["Rust escrow contract", "A first-pass native-CCD Concordium contract implements funding, provider delivery, buyer acceptance, timeout release, refund, events, and a read-only view."],
-];
-
-const gaps: Array<[string, string]> = [
-  ["Testnet deployment", "The Escrow page reports whether this environment has a configured contract and schema."],
-  ["Live settlement", "A live testnet run needs finalized funding, delivery, release and refund evidence from the deployed contract."],
-];
+type ChainReference = { transactionHash: string };
+type EvidenceBundle = {
+  status: string;
+  funding: ChainReference;
+  delivery: ChainReference | null;
+  settlement: ChainReference | null;
+  refund: ChainReference | null;
+  deliveryReceipt: { outputUri: string; outputDigest: string } | null;
+};
 
 export function Evidence() {
-  const [copied, setCopied] = useState<string | null>(null);
-  const copy = async (text: string, key: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(key);
-      window.setTimeout(() => setCopied(null), 1600);
-    } catch {
-      setCopied(null);
-    }
-  };
+  const [params] = useSearchParams();
+  const [jobId, setJobId] = useState(params.get("job") ?? "");
+  const [result, setResult] = useState<{ path: string; evidence: EvidenceBundle } | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
+  async function inspect(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!jobId.trim()) return;
+    const path = `/evidence/${encodeURIComponent(jobId.trim())}`;
+    setLoading(true);
+    setError("");
+    setResult(null);
+    try {
+      setResult({ path, evidence: await accessApi<EvidenceBundle>(path) });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load this job’s evidence.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const evidence = result?.evidence;
+  const deliverable = evidence?.deliveryReceipt;
   return (
     <div className="workspace-page">
-      <div className="workspace-page-heading">
-        <div>
-          <div className="workspace-eyebrow">IMPLEMENTATION EVIDENCE</div>
-          <h1>Build evidence</h1>
-          <p>Reproduce Pact’s build checks or find the evidence for a specific job.</p>
-        </div>
-        <span className="workspace-readonly-pill">READ-ONLY</span>
-      </div>
-
-      <section className="workspace-panel">
-        <div className="workspace-panel-heading"><div><h2>Evidence for a job</h2><p>Open a job with verified delivery or refund evidence to find its portable bundle.</p></div></div>
-        <Link to="/app/activity" className="workspace-back-link">Open Jobs</Link>
+      <header className="workspace-page-heading">
+        <div><h1>Job evidence</h1><p>Inspect a public Concordium testnet receipt without connecting a wallet.</p></div>
+      </header>
+      <section className="workspace-panel workspace-lookup-panel">
+        <form className="workspace-lookup-form" onSubmit={inspect}>
+          <label htmlFor="evidence-job-id">Pact job ID</label>
+          <div className="workspace-input-row">
+            <input id="evidence-job-id" value={jobId} required maxLength={150} disabled={loading}
+              onChange={(event) => setJobId(event.target.value)} placeholder="job_…" />
+            <button type="submit" disabled={loading}>{loading ? "Loading…" : "Inspect receipt"}</button>
+          </div>
+        </form>
+        {error && <p className="workspace-inline-error" role="alert">{error}</p>}
+        {evidence && result && (
+          <div className="workspace-result">
+            <h2>{evidence.status === "RELEASED" && evidence.settlement ? "Payout recorded"
+              : evidence.status === "REFUNDED" && evidence.refund ? "Refund recorded" : "Delivery recorded"}</h2>
+            <dl className="workspace-provider-details">
+              {([["Funding", evidence.funding], ["Delivery", evidence.delivery],
+                ["Payout", evidence.settlement], ["Refund", evidence.refund]] as const).map(([label, reference]) =>
+                reference && <div key={label}><dt>{label}</dt><dd><code>{reference.transactionHash}</code></dd></div>
+              )}
+              {deliverable && <div><dt>Deliverable SHA-256</dt><dd><code>{deliverable.outputDigest}</code></dd></div>}
+            </dl>
+            {deliverable?.outputUri.startsWith("https://") && <p><a href={deliverable.outputUri} target="_blank" rel="noreferrer">Open signed deliverable</a></p>}
+            <p><a href={`/api${result.path}`} download="pact-evidence.json">Download evidence JSON</a></p>
+          </div>
+        )}
       </section>
-      <section className="workspace-section">
-        <div className="workspace-section-heading"><div><h2>Reproduce the build</h2><p>These commands verify code and local services. They are not live-chain evidence.</p></div></div>
-        <div className="workspace-command-grid">
-          {commands.map(({ label, command, proves }) => (
-            <article key={label} className="workspace-panel workspace-command-card">
-              <div className="workspace-command-head"><span><Terminal size={16} /></span><strong>{label}</strong><button type="button" aria-label={`Copy command: ${label}`} onClick={() => copy(command, label)}>{copied === label ? <Check size={15} /> : <Copy size={15} />}</button></div>
-              <code>{command}</code>
-              <p>{proves}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="workspace-section">
-        <div className="workspace-section-heading"><div><h2>Implemented foundations</h2><p>Existing code paths that support the current product direction.</p></div></div>
-        <div className="workspace-panel"><div className="workspace-evidence-table">{verified.map(([title, detail]) => <div key={title}><span><Check size={14} /> {title}</span><p>{detail}</p></div>)}</div></div>
-      </section>
-
-      <section className="workspace-section">
-        <div className="workspace-section-heading"><div><h2>Live verification</h2><p>A deployment and a completed job are verified separately.</p></div></div>
-        <div className="workspace-panel"><div className="workspace-evidence-table is-gaps">{gaps.map(([title, detail]) => <div key={title}><span><FileWarning size={14} /> {title}</span><p>{detail}</p></div>)}</div></div>
-      </section>
-
-      <div className="workspace-notice">
-        <ArrowUpRight size={17} />
-        <p><strong>Evidence boundary.</strong> A passing unit test is not a deployed contract. A job record is not escrow funding. A transaction hash alone is not finality. See <a href="https://github.com/Tajudeeen/pact" target="_blank" rel="noreferrer">the source repository</a> and <code>docs/RELEASE_STATUS.md</code>.</p>
-      </div>
+      <p className="workspace-muted">The receipt shows the evidence Pact recorded. Use the independent verifier to check it against Concordium and the deliverable bytes.</p>
+      <a href="https://github.com/Tajudeeen/pact#verify-evidence">Independent verification instructions</a>
     </div>
   );
 }

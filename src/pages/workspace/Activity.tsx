@@ -1,3 +1,4 @@
+import { readSubmittedEscrow, type SubmittedEscrow } from "../../access/submitted-escrow";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
 import { Activity, Bot, CheckCircle2, CircleAlert, LoaderCircle, Plus, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
@@ -119,7 +120,7 @@ function JobEvidence({ job }: { job: Job }) {
         ))}
       </dl>
       {bundleAvailable && (
-        <a className="workspace-deliverable-link" href={`/api/evidence/${encodeURIComponent(job.agreement.jobId)}`} target="_blank" rel="noreferrer">
+        <a className="workspace-deliverable-link" href={`/app/evidence?job=${encodeURIComponent(job.agreement.jobId)}`}>
           Open portable evidence bundle
         </a>
       )}
@@ -149,7 +150,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
   const payload = await response.json().catch(() => ({})) as T & ApiError;
-  if (!response.ok) throw new Error(payload.message || payload.code || `Request failed (${response.status})`);
+  if (!response.ok) throw Object.assign(new Error(payload.message || payload.code || `Request failed (${response.status})`), { code: payload.code });
   return payload;
 }
 
@@ -236,6 +237,62 @@ export function ActivityPage() {
   const [deliveryUris, setDeliveryUris] = useState<Record<string, string>>({});
   const [deliveryDigests, setDeliveryDigests] = useState<Record<string, string>>({});
 
+  const recoveryKey = session.account && escrowGenesisHash
+    ? `pact:escrow:${escrowGenesisHash}:${session.account}` : null;
+  const [localSubmissions, setLocalSubmissions] = useState<{ key: string; rows: SubmittedEscrow[] }>();
+  const recovery = recoveryKey
+    ? localSubmissions?.key === recoveryKey ? localSubmissions.rows : readSubmittedEscrow(localStorage, recoveryKey)
+    : [];
+  const providerStorageKey = session.account ? `pact:provider:${session.account}` : null;
+  useEffect(() => {
+    try {
+      setProviderLookup(providerStorageKey ? localStorage.getItem(providerStorageKey) ?? "" : "");
+    } catch {
+      setProviderLookup("");
+    }
+    setProviderLoaded(false);
+    setProviderJobs([]);
+  }, [providerStorageKey]);
+
+  function updateRecovery(row: SubmittedEscrow, remove = false) {
+    if (!recoveryKey) return;
+    const saved = recovery;
+    const next = saved.filter((entry) => entry.jobId !== row.jobId || entry.stage !== row.stage ||
+      (remove && entry.transactionHash !== row.transactionHash));
+    if (!remove) next.push(row);
+    setLocalSubmissions({ key: recoveryKey, rows: next });
+    try {
+      localStorage.setItem(recoveryKey, JSON.stringify(next));
+    } catch {
+      if (!remove) setNotice(`Save this transaction hash before leaving: ${row.transactionHash}`);
+    }
+  }
+
+  async function recoverSubmission(row: SubmittedEscrow) {
+    setWorking(true);
+    setError("");
+    try {
+      const result = await request<{ status: string }>(
+        `/jobs/${encodeURIComponent(row.jobId)}/${row.stage}/confirm`,
+        { method: "POST", body: JSON.stringify({ transactionHash: row.transactionHash, mode: row.mode }) },
+      );
+      updateRecovery(row, true);
+      await refresh();
+      await reloadProviderJobs();
+      setNotice(result.status === "verified" ? "Transaction verified." : "Pact saved the transaction and is waiting for finality.");
+    } catch (cause) {
+      if (cause instanceof Error && "code" in cause &&
+        cause.code === `${row.stage.toUpperCase()}_TRANSACTION_REJECTED`) {
+        updateRecovery(row, true);
+        await refresh();
+        await reloadProviderJobs();
+      }
+      setError(cause instanceof Error ? cause.message : "Verification failed. Keep the original transaction hash.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
   const refresh = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -297,6 +354,13 @@ export function ActivityPage() {
       const result = await request<{ jobs: Job[] }>(`/jobs/provider/${encodeURIComponent(providerLookup.trim())}`);
       setProviderJobs(result.jobs);
       setProviderLoaded(true);
+      if (providerStorageKey) {
+        try {
+          localStorage.setItem(providerStorageKey, providerLookup.trim());
+        } catch {
+          // The inbox is still usable when local storage is disabled.
+        }
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Provider jobs could not be loaded.");
       setProviderJobs([]);
@@ -359,6 +423,10 @@ export function ActivityPage() {
   }
 
   async function fundJob(job: Job) {
+    if (recovery.some((row) => row.jobId === job.agreement.jobId && row.stage === "funding")) {
+      setError("Verify the saved transaction before submitting another.");
+      return;
+    }
     if (!fundingAcknowledgments[job.agreement.termsHash]) return;
     setWorking(true);
     setError("");
@@ -372,7 +440,10 @@ export function ActivityPage() {
         { method: "POST" },
       );
       const transactionHash = await sendEscrowUpdate(session.account, prepared, escrowGenesisHash);
+      const submitted: SubmittedEscrow = { jobId: job.agreement.jobId, stage: "funding", transactionHash };
+      updateRecovery(submitted);
       await confirmFunding(job, transactionHash);
+      updateRecovery(submitted, true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The escrow funding transaction could not be submitted.");
     } finally {
@@ -439,6 +510,10 @@ export function ActivityPage() {
   }
 
   async function submitDelivery(job: Job) {
+    if (recovery.some((row) => row.jobId === job.agreement.jobId && row.stage === "delivery")) {
+      setError("Verify the saved transaction before submitting another.");
+      return;
+    }
     setWorking(true);
     setError("");
     setNotice("");
@@ -449,7 +524,10 @@ export function ActivityPage() {
         { method: "POST" },
       );
       const transactionHash = await sendEscrowUpdate(session.account, prepared, escrowGenesisHash);
+      const submitted: SubmittedEscrow = { jobId: job.agreement.jobId, stage: "delivery", transactionHash };
+      updateRecovery(submitted);
       await confirmDelivery(job, transactionHash);
+      updateRecovery(submitted, true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The delivery transaction could not be submitted.");
     } finally {
@@ -486,6 +564,10 @@ export function ActivityPage() {
   }
 
   async function settleJob(job: Job) {
+    if (recovery.some((row) => row.jobId === job.agreement.jobId && row.stage === "settlement")) {
+      setError("Verify the saved transaction before submitting another.");
+      return;
+    }
     setWorking(true);
     setError("");
     setNotice("");
@@ -496,7 +578,10 @@ export function ActivityPage() {
         { method: "POST" },
       );
       const transactionHash = await sendEscrowUpdate(session.account, prepared, escrowGenesisHash);
+      const submitted: SubmittedEscrow = { jobId: job.agreement.jobId, stage: "settlement", transactionHash, mode: prepared.mode };
+      updateRecovery(submitted);
       await confirmSettlement(job, transactionHash, prepared.mode);
+      updateRecovery(submitted, true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The settlement transaction could not be submitted.");
     } finally {
@@ -533,6 +618,10 @@ export function ActivityPage() {
   }
 
   async function refundJob(job: Job) {
+    if (recovery.some((row) => row.jobId === job.agreement.jobId && row.stage === "refund")) {
+      setError("Verify the saved transaction before submitting another.");
+      return;
+    }
     setWorking(true);
     setError("");
     setNotice("");
@@ -544,7 +633,10 @@ export function ActivityPage() {
         { method: "POST" },
       );
       const transactionHash = await sendEscrowUpdate(session.account, prepared, escrowGenesisHash);
+      const submitted: SubmittedEscrow = { jobId: job.agreement.jobId, stage: "refund", transactionHash };
+      updateRecovery(submitted);
       await confirmRefund(job, transactionHash);
+      updateRecovery(submitted, true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The refund transaction could not be submitted.");
     } finally {
@@ -656,6 +748,19 @@ export function ActivityPage() {
         </span>
       </div>
 
+      {session.authenticated && recovery.length > 0 && (
+        <section className="workspace-panel">
+          <h2>Recover a submitted transaction</h2>
+          <p>Verify the original transaction to resume tracking it in Pact.</p>
+          {recovery.map((row) => (
+            <div key={`${row.jobId}/${row.stage}`}>
+              <p>{row.stage} · {short(row.jobId)} · <code>{row.transactionHash}</code></p>
+              <button type="button" className="workspace-primary-button" disabled={working}
+                onClick={() => void recoverSubmission(row)}>Verify saved transaction</button>
+            </div>
+          ))}
+        </section>
+      )}
       <section className="workspace-panel">
         <div className="workspace-panel-heading">
           <span className="workspace-panel-icon"><Wallet size={19}/></span>
@@ -819,6 +924,23 @@ export function ActivityPage() {
                     placeholder="64 hexadecimal characters"
                     pattern="^(0x)?[0-9a-fA-F]{64}$"
                   />
+                  <label htmlFor={`delivery-file-${job.agreement.jobId}`}>Or calculate the digest from the final file</label>
+                  <input id={`delivery-file-${job.agreement.jobId}`} type="file" disabled={working}
+                    onChange={async (event) => {
+                      const file = event.currentTarget.files?.[0];
+                      if (!file) return;
+                      setWorking(true);
+                      setError("");
+                      try {
+                        const bytes = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+                        const digest = Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
+                        setDeliveryDigests((current) => ({ ...current, [job.agreement.jobId]: digest }));
+                      } catch {
+                        setError("Could not hash this file. You can still enter its digest manually.");
+                      } finally {
+                        setWorking(false);
+                      }
+                    }} />
                   <small className="workspace-muted">Use a URL you can share publicly. The signed URL appears in the public evidence bundle after delivery finalizes. Enter the SHA-256 digest of the final file.</small>
                   <button className="workspace-primary-button" type="button" disabled={working} onClick={() => signDeliveryReceipt(job)}>{working ? <LoaderCircle className="workspace-spin" size={15}/> : <ShieldCheck size={15}/>} Sign delivery receipt</button>
                 </div>

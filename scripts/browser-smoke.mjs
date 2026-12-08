@@ -100,7 +100,7 @@ try {
     await page.screenshot({ path: `${output}/${name}-jobs.png` });
 
     if (name === "mobile") await trigger.click();
-    await nav.getByRole("link", { name: "Provider agents" }).click();
+    await nav.getByRole("link", { name: "Verify provider" }).click();
     await page.getByLabel("CIS-8004 token address").fill(token);
     await page.getByRole("button", { name: "Inspect agent" }).click();
     await page.getByRole("alert").getByText("Registry temporarily unavailable.").waitFor();
@@ -121,7 +121,7 @@ try {
     assert.equal(await page.getByText(transactionHash, { exact: true }).count(), 3);
     assert.equal(
       await page.getByRole("link", { name: "Open portable evidence bundle" }).getAttribute("href"),
-      "/api/evidence/fixture-completed-job",
+      "/app/evidence?job=fixture-completed-job",
     );
     await page.getByRole("navigation", { name: "Job views" }).getByRole("button", { name: "Provider inbox" }).click();
     await page.getByLabel("Your provider CIS-8004 token address").fill(token);
@@ -131,8 +131,8 @@ try {
     await page.getByText("Provider · Paid").waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     if (name === "mobile") await trigger.click();
-    await nav.getByRole("link", { name: "Build evidence" }).click();
-    await page.getByRole("heading", { name: "Build evidence" }).waitFor();
+    await nav.getByRole("link", { name: "Job evidence" }).click();
+    await page.getByRole("heading", { name: "Job evidence" }).waitFor();
     for (const label of ["Identity", "Escrow", "Settings"]) {
       if (name === "mobile") await trigger.click();
       await nav.getByRole("link", { name: label, exact: true }).click();
