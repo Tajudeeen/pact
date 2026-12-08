@@ -1,11 +1,8 @@
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Store } from "./store";
-import { PactService } from "./service";
 import { createApp } from "./app";
-import { DreamDex } from "./dreamdex";
 import { existsSync } from "node:fs";
-import { MarketFeed, readQuotes } from "./market-feed";
 import { createPactAccessRuntime } from "./access/runtime";
 import { createPactAccessHttpRoutes } from "./access/http";
 import { FileProtectedResource } from "./access/file-resource";
@@ -28,17 +25,7 @@ function requiredEnv(name: string): string {
   return value;
 }
 
-const enabled = process.env.PACT_TESTNET_TRADING === "true";
-const key = process.env.PACT_OPERATOR_PRIVATE_KEY;
-if (enabled && (!key || !/^0x[0-9a-fA-F]{64}$/.test(key)))
-  throw new Error(
-    "Testnet trading requires a dedicated PACT_OPERATOR_PRIVATE_KEY. Never use the owner key.",
-  );
-
 const store = new Store(process.env.PACT_DATABASE ?? ".data/pact.sqlite");
-const venue = enabled ? new DreamDex(key as `0x${string}`) : null;
-const service = new PactService(store, venue, enabled);
-const marketFeed = new MarketFeed(() => readQuotes(() => new DreamDex()));
 
 const pactAccessEnabled = process.env.PACT_ACCESS_ENABLED === "true";
 const pactAccess = pactAccessEnabled
@@ -70,20 +57,7 @@ const pactAccessRoutes = pactAccess
     })
   : undefined;
 
-const app = createApp(
-  service,
-  origin,
-  venue?.key?.address ?? null,
-  undefined,
-  undefined,
-  () => marketFeed.read(),
-  pactAccessRoutes
-    ? {
-        app: pactAccessRoutes,
-        routePath: process.env.PACT_ACCESS_ROUTE ?? "/api/access/resource",
-      }
-    : undefined,
-);
+const app = createApp(store, { origin, pactAccess: pactAccessRoutes });
 app.get("*", async (c, next) => {
   c.header(
     "Content-Security-Policy",
@@ -97,16 +71,12 @@ if (existsSync("dist/index.html")) {
 }
 const server = serve({ fetch: app.fetch, hostname: "0.0.0.0", port }, () =>
   console.log(
-    `Pact listening on ${port}. Testnet execution ${enabled ? "configured" : "disabled"}. Pact Access ${pactAccessEnabled ? "enabled" : "disabled"}.`,
+    `Pact listening on ${port}. Pact Access ${pactAccessEnabled ? "enabled" : "disabled"}.`,
   ),
 );
-const timer = setInterval(() => void service.tick(), 1000);
-void service.tick();
 
 async function stop() {
-  clearInterval(timer);
   server.close();
-  await venue?.shutdown();
   await pactAccess?.shutdown();
   store.close();
   process.exit(0);

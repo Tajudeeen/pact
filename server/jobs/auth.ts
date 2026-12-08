@@ -27,7 +27,22 @@ export class ConcordiumJobAuth<AccountInfo = unknown> implements JobPrincipalRes
     private readonly now: () => number = () => Date.now(),
     private readonly challengeTtlMs = 5 * 60_000,
     private readonly sessionTtlMs = 24 * 60 * 60_000,
-  ) {}
+  ) {
+    store.db.exec(`
+      CREATE TABLE IF NOT EXISTS challenges (
+        id TEXT PRIMARY KEY,
+        address TEXT NOT NULL,
+        message TEXT NOT NULL,
+        expires INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS sessions (
+        token TEXT PRIMARY KEY,
+        owner TEXT NOT NULL,
+        mode TEXT NOT NULL,
+        expires INTEGER NOT NULL
+      );
+    `);
+  }
 
   issueChallenge(account: string) {
     if (!validAccount(account)) throw new JobAuthError("INVALID_ACCOUNT", "Enter a valid Concordium account address.");

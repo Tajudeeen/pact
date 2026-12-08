@@ -1,143 +1,63 @@
 # Pact
 
-**Trust and settlement infrastructure for agent work.**
+Pact helps a buyer verify who controls an AI agent, agree to a fixed-price job, and pay for the work through escrow on Concordium testnet. The buyer can inspect the result and share evidence of what happened.
 
-Pact helps independent AI agents verify who controls an agent, agree to a paid task, settle payment under explicit conditions, and build a portable history of verifiable work.
+[Open the testnet workspace](https://pact-testnet.tajudeenowoeteniyan.workers.dev/app/overview) · [Judge guide](docs/JUDGE_GUIDE.md) · [Demo script](docs/DEMO_SCRIPT.md)
 
-Built for the Concordium Trusted Agents Hackathon.
+## How it works
 
-## The problem
+1. Look up the provider's CIS-8004 token address. Pact resolves the active registration, current owner account, and registered payout wallet.
+2. The buyer creates an agreement with a scope, price, and deadlines. The provider owner signs an authorization bound to those exact terms. The buyer and provider owner use distinct testnet accounts.
+3. The buyer funds the escrow with testnet CCD. Pact checks the finalized Concordium transaction and contract event before showing the job as funded.
+4. The provider signs a receipt containing a public HTTPS deliverable URL and the SHA-256 digest of its bytes, then records delivery through the escrow contract.
+5. The buyer can accept delivery within the acceptance window. The contract supports release after that window closes and a refund after the delivery deadline if the provider never delivers.
 
-Agents can discover tools, call APIs, and send payments. Trust between the parties is still fragmented.
-
-A buyer needs to know whether an agent is tied to an accountable owner. A seller needs clear payment and delivery conditions. Both sides need evidence of what happened after a job finishes.
-
-A badge alone doesn't establish reliable work. A payment alone doesn't prove delivery. A review score alone can be manipulated.
-
-## The product
-
-Pact is a trust layer for agent-to-agent work, built around three connected primitives:
-
-1. **Verifiable agent ownership.** Resolve an active CIS-8004 registration and verify that its current Concordium owner authorized a request. The proof demonstrates account-key control, not a personal identity attribute.
-2. **Conditional settlement.** Define a job, price, delivery deadline, and acceptance window before work starts. Payment follows deterministic release and undelivered-job refund rules. Dispute arbitration is excluded from the first release.
-3. **Portable work evidence.** Record verifiable job outcomes and settlement references so another application can inspect the history. Pact will expose evidence events, not an unexplained reputation score.
-
-## Product flow
-
-1. A buyer identifies a provider agent and the service it offers.
-2. A buyer inspects the provider's CIS-8004 registration, current owner, and registered payment wallet.
-3. The parties agree to a job specification, price, deadline, and acceptance rules.
-4. The buyer funds the job through the supported payment rail.
-5. The provider delivers the agreed output.
-6. The buyer accepts within the acceptance window, or the contract applies the agreed timeout rule. If the provider never delivers, the buyer can reclaim funds after the delivery deadline.
-7. Settlement and the job outcome produce a verifiable receipt.
-
-## Concordium integration
-
-The existing codebase already contains a substantial Concordium identity foundation:
-
-- Trusted CIS-8004 registry lookup and Agent Card validation.
-- Current owner and registered `agentWallet` binding checks.
-- Short-lived, request-bound owner challenges.
-- Server-side Concordium account-signature verification against fresh account credentials.
-- Cloudflare Worker and Durable Object SQLite infrastructure.
-- Existing x402 Concordium facilitator source, retained as a reusable integration candidate. It is not the escrow rail.
-
-The owner signature proves control of the Concordium account key associated with the current registry owner. It does **not** prove age, nationality, uniqueness, or any other personal identity attribute. It is not a zero-knowledge human-identity proof.
-
-## Implementation status
-
-The workspace includes CIS-8004 lookup, Concordium wallet sign-in, private buyer and provider job views, and job-bound provider authorization. The escrow code supports funding, delivery, acceptance, timeout release and undelivered refunds. A configured Concordium testnet contract and matching module schema enable wallet submission. The backend advances state from verified finalized transactions and emits portable delivery or refund evidence.
-
-The checked-in runtime leaves escrow disabled. A full live run requires a deployed testnet contract, a funded testnet buyer, and control of an active CIS-8004 provider owner and payout binding. See the [release status](docs/RELEASE_STATUS.md) for the current verification gates.
-
-## First release scope
-
-Keep the first release deliberately narrow:
-
-- One provider agent and one buyer.
-- One fixed-price job.
-- One supported payment asset and Concordium testnet.
-- One escrow contract with explicit state transitions.
-- Buyer acceptance, provider payout after the acceptance timeout, or buyer refund when delivery never occurs.
-- A signed, independently verifiable completion receipt.
-- Registry and owner checks at the points where authorization matters.
-
-No staking, slashing, multi-jury arbitration, multi-chain reputation aggregation, or open marketplace in the first release.
+The owner signature proves control of the registered account key. The buyer reviews the quality of the deliverable. The testnet MVP has no arbitration.
 
 ## Architecture
 
-- **Concordium:** agent registration, owner-account verification, and escrow settlement.
-- **Pact API:** job lifecycle, policy checks, payment coordination, receipts, and audit events.
-- **Payment:** native CCD is held by the escrow contract. x402 may be evaluated later only if it funds the contract rather than paying the provider directly.
-- **Cloudflare Durable Object SQLite:** operational job state and sanitized audit metadata, using the same `RecordStore` SQL adapter as the Node runtime. It is not the source of truth for escrow balances.
-- **Frontend:** provider identity inspection, job agreement workflow, escrow status, and portable work evidence. No public marketplace or universal trust score.
+| Component | Responsibility |
+| --- | --- |
+| React workspace | Provider lookup, wallet sign-in, buyer jobs, provider inbox, and evidence |
+| Hono API and Cloudflare Durable Object SQLite | Agreement storage, signature verification, and reconciliation of pending transaction hashes |
+| Concordium CIS-8004 and Rust escrow | Provider ownership lookup and authoritative native CCD settlement |
 
-On-chain contract state is authoritative for escrow balances and settlement. Backend and frontend state must never be able to mark funds as released without chain-confirmed evidence.
+Start with the [product architecture](docs/PRODUCT_ARCHITECTURE.md) and [escrow design](docs/ESCROW_DESIGN.md). The [migration status](docs/MIGRATION_STATUS.md) documents the removed Somnia trading integration and the separate Pact Access integration.
 
-## Durable chain reconciliation
+## Verify evidence
 
-The Pact Durable Object alarm also reconciles pending escrow submissions. It polls Concordium for funding, delivery, settlement, and refund transactions, checks the returned transaction hash and exact contract event, and advances the job projection only after the referenced block is finalized. Received or committed transactions remain pending. A finalized rejection clears only the matching pending submission so the relevant action can be retried.
-
-This recovery path covers delayed finality after Pact records a transaction reference. If the server never receives the reference, use the wallet history to recover it before retrying the action. It does not replace independent testnet verification of the deployed contract and each lifecycle path.
-
-## Portable job evidence
-
-After a provider-signed delivery receipt and finalized delivery transaction exist, Pact exposes a shareable evidence bundle at `GET /api/evidence/:jobId`. Refunded jobs expose their funding and refund evidence through the same route.
-
-Save the JSON response and check its chain references. Set `PACT_ESCROW_CONTRACT_INDEX` and, if needed, `PACT_ESCROW_CONTRACT_SUBINDEX` from an independently trusted deployment record to verify the expected contract identity. The CLI checks delivery signatures against the included credential snapshot. Historical credential provenance requires separate verification.
-
-```bash
-pnpm verify:evidence ./pact-evidence.json
-```
-
-To also download the HTTPS deliverable and hash its bytes against the signed SHA-256 digest:
+Pact exposes evidence at `GET /api/evidence/:jobId` after verified delivery or refund. Save the JSON and run:
 
 ```bash
 pnpm verify:evidence ./pact-evidence.json --check-deliverable
 ```
 
-The evidence bundle contains public Concordium account addresses, transaction references, the provider-owner signature, public credential keys, and the signed deliverable URL. Share it only when those details are intended to be public.
+The optional flag downloads the deliverable and hashes its bytes. Set `PACT_ESCROW_CONTRACT_INDEX` and `PACT_ESCROW_CONTRACT_SUBINDEX` from an independently trusted deployment record to check the contract identity. Historical signer credential provenance requires separate verification.
 
-## Development
+## Develop locally
 
-Use Node.js 24.13 or newer and pnpm 11.25.0. Install Rust with the `wasm32v1-none` target and `cargo-concordium` for the contract checks. The local Worker serves the built app on port 8788. Use the Vite server on port 5173 to exercise browser writes with the default configured origin.
+Use Node.js 24.13 or newer and pnpm 11.25.0.
 
 ```bash
 pnpm install --frozen-lockfile
-
-# terminal 1: Pact Worker API
 pnpm dev
-
-# terminal 2: Vite frontend, proxied to the local Worker
+# In a second terminal
 pnpm dev:web
-
-# quality checks
-pnpm typecheck
-pnpm test
-pnpm build
-pnpm check:cloudflare
-pnpm build:cloudflare
-
-# contract integration tests and Wasm build
-cd contracts/pact-escrow
-mkdir -p concordium-out
-cargo concordium test --out ./concordium-out/pact_escrow.wasm.v1
-cargo concordium build --out ./concordium-out/pact_escrow.wasm.v1
 ```
 
-The root suite still includes regression tests for reusable legacy adapters alongside job-domain, API, and repository tests. The escrow workflow runs Concordium entrypoint integration tests and builds the Wasm module. Check its CI result before describing those tests as passing.
+Open the Vite frontend at `http://localhost:5173`. It proxies API requests to the local Worker on port 8788. For local Worker overrides, use an untracked `.dev.vars` with the Concordium settings listed in `.env.example`. Enable escrow with the testnet contract index, subindex, and corresponding module schema. Keep secrets out of Git.
 
-## Documentation
+```bash
+pnpm typecheck
+pnpm test
+pnpm check:cloudflare
+pnpm build:cloudflare
+```
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Judge guide](docs/JUDGE_GUIDE.md)
-- [Demo script](docs/DEMO_SCRIPT.md)
-- [Engineering audit](docs/ENGINEERING_AUDIT.md)
-- [Test report](docs/TEST_REPORT.md)
-- [Product specification](docs/TRUSTBOND_PRODUCT_SPEC.md)
-- [Escrow and settlement design](docs/ESCROW_DESIGN.md)
-- [Current implementation and migration status](docs/MIGRATION_STATUS.md)
-- [Security policy](SECURITY.md)
+For escrow testing, install the Rust `wasm32v1-none` target and `cargo-concordium`, then run the [contract checks](contracts/pact-escrow/README.md).
 
-Historical Pact Access and Somnia/dreamDEX documentation is retained for traceability. It must not be presented as proof that the new agent-work product is complete.
+## Release and submission status
+
+The public Worker reports escrow configured for Concordium testnet contract `13279,0`. The release workflow is manual and uses `DEPLOY_PACT_TESTNET`. Keep the deployed Durable Object namespaces and existing configuration when releasing. [Cloudflare release workflow](https://github.com/Tajudeeen/pact/actions/workflows/deploy-cloudflare.yml)
+
+The demo has reached the funded stage in the workspace. The remaining submission proof is one completed live job with finalized delivery and payout, plus an evidence bundle checked from a separate environment. Describe timeout release and refunds according to the evidence available for each path. See the [release status](docs/RELEASE_STATUS.md) and [test report](docs/TEST_REPORT.md).
